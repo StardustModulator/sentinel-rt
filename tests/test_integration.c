@@ -52,7 +52,7 @@ static pid_t pid_sentinel, pid_armsim, pid_teleop;
 
 typedef struct {
     char to[16], from[16], cause[32];
-    double t_detect_ns, latency_us, timer_late_us;
+    double t_detect_ns, latency_us, timer_late_us, value;
     int ack;
 } event_t;
 
@@ -122,6 +122,7 @@ static int wait_event(const char *to, const char *cause, int timeout_ms, event_t
         srt_json_num(buf, "t_detect_ns", &e.t_detect_ns);
         srt_json_num(buf, "latency_us", &e.latency_us);
         srt_json_num(buf, "timer_late_us", &e.timer_late_us);
+        srt_json_num(buf, "value", &e.value);
         e.ack = strstr(buf, "\"ack\":true") != NULL;
         snprintf(last_state, sizeof last_state, "%s", e.to);
         if (strcmp(e.to, to) == 0 && (!cause || strcmp(e.cause, cause) == 0)) {
@@ -212,8 +213,13 @@ static void test_teleop_stall_holds_within_bound(void)
     printf("  stall -> HOLD: detected %.1f ms after injection (deadline %d ms), "
            "timer late %.1f us, command ack %.1f us\n",
            inject_to_detect_ms, HOLD_MS, e.timer_late_us, e.latency_us);
-    /* the stall starts at teleop's next cycle (<= 5 ms after injection) */
-    CHECK(inject_to_detect_ms >= HOLD_MS - 6);
+    /* never early: the link really was silent for the full deadline (the
+     * age measured at detection), and the timer fired at/after it */
+    CHECK(e.value >= HOLD_MS);
+    /* relative to the injection: the stall starts at teleop's next cycle
+     * (<= 5 ms later); a starved teleop may have sent its last heartbeat
+     * earlier than that, hence the slack on the lower side too */
+    CHECK(inject_to_detect_ms >= HOLD_MS - 6 - SLACK_MS);
     CHECK(inject_to_detect_ms <= HOLD_MS + 5 + SLACK_MS);
     CHECK(e.ack);
     CHECK(e.latency_us >= 0 && e.latency_us < 20000);

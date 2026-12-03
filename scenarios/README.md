@@ -73,8 +73,9 @@ STATE[:cause][?][@MS | <MS][/noack | /anyack]
 
 - `STATE`: the state entered (`RUN DEGRADED HOLD SAFE_STOP ESTOP`); `:cause`: the rule
   (`teleop_stale ctrl_heartbeat joint_limit joint_velocity nofly_zone arm_no_ack operator none`).
-- `?`: optional step. `@MS`: a deadline, detected within [MS − 10, MS + tolerance] ms of t0.
-  `<MS`: an upper bound only.
+- `?`: optional step. `@MS`: a deadline. Detected within [MS − 10 − tolerance, MS + tolerance]
+  ms of t0, and for heartbeat rules **never early**: the silence measured at detection must be
+  at least MS. `<MS`: an upper bound only.
 - Acks: by default the arm must have the commanded mode **in force** (its control loop's ack
   pulse, or a newer command's ack), with detect → ack latency within the profile tolerance.
   `/noack` requires that it did *not* ack (crashed, wedged, escalated). `/anyack` skips the check.

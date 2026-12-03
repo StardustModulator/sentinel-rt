@@ -18,7 +18,8 @@
  *   :cause    teleop_stale ctrl_heartbeat joint_limit joint_velocity nofly_zone
  *             arm_no_ack operator none (omitted = any cause)
  *   ?         optional (may be absent)
- *   @MS       a deadline: detected in [MS - 10, MS + tol] ms after --t0
+ *   @MS       a deadline: detected in [MS - 10 - tol, MS + tol] ms after --t0,
+ *             and (heartbeat rules) never early: measured silence >= MS
  *   <MS       a bound: detected at most MS + tol ms after --t0
  *   /noack    the arm must NOT have acknowledged (gone, wedged, escalated)
  *   /anyack   do not check the ack
@@ -316,8 +317,21 @@ static int cmd_expect(int argc, char **argv)
         const tok_t *t = &tok[matched_tok[m]];
         const srt_event_rec_t *e = &matched[m];
         double at = t0 > 0 ? (double)(e->t_detect_ns - t0) / 1e6 : 0;
+        /* never early: a heartbeat rule's value is the silence measured at
+         * detection, which must have reached the deadline */
+        if (t->bound == 1 &&
+            (e->cause == SRT_RULE_TELEOP_STALE || e->cause == SRT_RULE_CTRL_HEARTBEAT) &&
+            e->value < t->ms - 0.05) {
+            snprintf(why, sizeof why, "%s fired early: silence was %.2f ms < %.0f ms", t->text,
+                     e->value, t->ms);
+            failed = true;
+            break;
+        }
         if (t->bound && t0 > 0) {
-            double lo = t->bound == 1 ? t->ms - 10 : -1e18, hi = t->ms + tol_detect;
+            /* lower bound relative to the mark: the source may have gone
+             * quiet a little before the injection (one period, or longer if
+             * it was itself starved), hence the tolerance on this side too */
+            double lo = t->bound == 1 ? t->ms - 10 - tol_detect : -1e18, hi = t->ms + tol_detect;
             if (at < lo || at > hi) {
                 snprintf(why, sizeof why, "%s detected at +%.1f ms, outside [%.0f, %.0f] ms", t->text,
                          at, lo < -1e17 ? 0 : lo, hi);
