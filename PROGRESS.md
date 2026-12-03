@@ -115,3 +115,9 @@ No Devpost/QNX registration or submission by agents. No money. No secrets. Don't
   (supervisor_loop_gap_max_ms 7185, load avg 6 from another session's pytest, 167 MB free RAM); re-run 11/11.
 - Notes: headless Chrome hangs here with --user-data-dir (scripts avoid it). CI has not run on this branch yet (not pushed).
 - Next: push polish3-ui, check CI (new Chrome step on ubuntu-latest), merge; re-shoot on QNX once a target run exists.
+
+## Dec 3, 9:25 PM IST: UI polish merged
+- PR #2 (polish3-ui) merged to main after CI green (both runs) and local verification: clean clone make test all green (incl. test_viz_ui
+  23 checks), strict demo 3/3, qnx-check OK. No usage limit; session ended normally. All branches kept.
+- Best screenshots: docs/media/dashboard.png (1920x1080, HOLD) and docs/media/state-estop.png. Host-Linux replay data only (labelled).
+- Still open: real QNX build + QEMU run (needs Shiva's myQNX licence + SDP), codelab draft from outline, video script, Devpost text.
