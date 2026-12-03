@@ -163,6 +163,19 @@ python3 host/viz/viz.py --replay-list FILE               # scenario/step/fault m
   sample) and `tests/test_viz_ui.sh` (the rendered page in headless Chrome: the platform
   label follows the telemetry; skipped without Chrome). Both run in `make test` and CI.
 
+## Docs
+
+Drafts, kept in the repository only (nothing has been posted or submitted). Their outputs and
+numbers come from the Linux host build; each spot a QNX 8.0 run must replace is marked
+`TODO-QNX` (`git grep -n TODO-QNX`).
+
+| Document | What |
+| --- | --- |
+| [docs/codelab/CODELAB.md](docs/codelab/CODELAB.md) | Codelab: *Build a deadline-guaranteed safety watchdog on QNX 8.0* (prerequisites, 8 steps, troubleshooting), with a standalone example in [docs/codelab/minimal/](docs/codelab/minimal/) |
+| [docs/video/SCRIPT.md](docs/video/SCRIPT.md) | Demo video script (2:47), recording checklist, what to re-record on QNX |
+| [docs/devpost/SUBMISSION.md](docs/devpost/SUBMISSION.md) | Devpost text field by field, QNX evidence, pre-submit checklist |
+| [docs/qnx-api-review.md](docs/qnx-api-review.md) | Every QNX call checked against the QNX 8.0 docs |
+
 ## Status
 
 As of 2026-12-03 (branch `core-v0`):

@@ -121,3 +121,26 @@ No Devpost/QNX registration or submission by agents. No money. No secrets. Don't
   23 checks), strict demo 3/3, qnx-check OK. No usage limit; session ended normally. All branches kept.
 - Best screenshots: docs/media/dashboard.png (1920x1080, HOLD) and docs/media/state-estop.png. Host-Linux replay data only (labelled).
 - Still open: real QNX build + QEMU run (needs Shiva's myQNX licence + SDP), codelab draft from outline, video script, Devpost text.
+
+## Dec 3, 9:30 PM IST: docs drafts session started (branch docs-drafts, off main e4a5c7b+)
+- Claude pid 2049202 (timeout wrapper 2049200); prompt /workspace/projects/qnx-sentinel-rt-prompt5.md; log /workspace/projects/qnx-sentinel-rt-claude5.log; cap 2 h.
+- Deliverables: docs/codelab/CODELAB.md, docs/video/SCRIPT.md, docs/devpost/SUBMISSION.md (drafts, host data marked TODO-QNX). Nothing posted.
+- Rules: PID-only kills; on a usage-limit message commit green, PARTIAL here, stop. Then PR to main on green CI.
+
+## Dec 3, 9:45 PM IST: docs drafts done (branch docs-drafts, not pushed)
+- New: docs/codelab/CODELAB.md (~7.8k words: Step 0 prerequisites from the official QNX Everywhere / QSTI-QEMU / mkqnximage
+  pages, Steps 1-8 per OUTLINE.md with real excerpts, commands, expected output, check-yourself + what-just-happened boxes,
+  Mermaid diagrams, troubleshooting, animation storyboard); docs/codelab/assets/*.svg (4 hand-made diagrams, rendered and
+  checked by eye); docs/codelab/minimal/{watchdog,heartbeat}.c (standalone QNX 8.0 example, added to `make qnx-check`:
+  23 files OK; NOT built with qcc). docs/video/SCRIPT.md (2:47, 12 shots, 346 VO words + Shiva's ~20, checklist,
+  QNX re-record list, pre-flight, YouTube steps, 15 s fallback). docs/devpost/SUBMISSION.md (all fields, QNX evidence
+  table, build/run, bonus pitch, limitations, rules checklist, Shiva actions in IST). README: "Docs" index.
+- All host numbers re-captured today: make test green; demo-host.sh strict 11/11 (reaction p50 943.8 / p99 1349.8 us);
+  N=200 bench HOLD detect->ack p50 982.3 / p99 1393.6 / max 1539.5 us; with 2 hogs max 6045.9 us; manual stall/estop/wedge logs.
+- 27 `<!-- TODO-QNX` markers (codelab 15, submission 8, script 4), each with the visible "Draft: host data" blockquote
+  nearby. `git grep -n TODO-QNX` lists them. Internal links/anchors checked (0 broken).
+- Official pages that 404'd on Dec 3: qnxeverywhere qdd/getting_started.html and qdd/getting_started_qemu.html. The QSC
+  menu names for adding the licence / installing SDP 8.0 are not on the pages read: marked TODO-QNX for the dry run.
+- Needs Shiva: myQNX licence + QSC + SDP 8.0 (by Sat Dec 5 IST), keep/drop the AI-assistant sentence in SUBMISSION.md,
+  own-voice intro line, repo public + YouTube upload (Dec 14), submit (Dec 15, 6 PM IST).
+- Verified at the end: make clean && make && make test green, make qnx-check OK.
