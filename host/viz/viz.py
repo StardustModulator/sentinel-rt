@@ -34,6 +34,7 @@ import os
 import signal
 import socket
 import sys
+import tempfile
 import threading
 import time
 import urllib.parse
@@ -132,6 +133,7 @@ class Telemetry(object):
         self.trail = collections.deque(maxlen=TRAIL_LEN)
         self.poses = collections.deque(maxlen=POSE_KEEP)
         self.ghost = None            # arm pose when the last stop-like command was sent
+        self.arm_ticks = None        # armsim's tick counter: goes back when it restarts
         self.timeline = []           # [[t, state], ...] on the sentinel's clock
         self.t_first = None
         self.datagrams = 0
@@ -202,6 +204,15 @@ class Telemetry(object):
                 if (self.ghost is not None and name in MOVING and t is not None
                         and t > self.ghost["event_t"]):
                     self.ghost = None                       # moving again
+                arm = msg.get("arm")
+                ticks = _num(arm.get("ticks")) if isinstance(arm, dict) else None
+                if ticks is not None:
+                    if self.arm_ticks is not None and ticks < self.arm_ticks:
+                        # a restarted controller reports its home pose: the
+                        # distance from the ghost would not be motion
+                        self.ghost = None
+                        self.poses.clear()
+                    self.arm_ticks = ticks
             elif kind == "event":
                 self.lines_ok += 1
                 self.n_event += 1
@@ -601,6 +612,161 @@ def _sample_event(i, frm, to, cause, lat, late):
             "timer_late_us": late, "cmd": to, "ack": lat >= 0, "latency_us": lat}
 
 
+def _state(t, name, tip, ticks, seq, profile=None):
+    st = dict(SAMPLE_STATE, t=t, state=name, seq=seq, tip=list(tip),
+              arm={"overruns": 0, "jitter_max_us": 1.0, "ticks": ticks})
+    if profile:
+        st["profile"] = profile
+    return json.dumps(st).encode()
+
+
+def _selftest_store():
+    """Marks, the ghost pose, the profile bound (no network)."""
+    tm = Telemetry()
+    prof = {"name": "strict", "ack_bound_us": 2000}
+    tm.ingest_line(_state(10.00, "RUN", [0.40, 0.0, 0.22], 1000, 1, prof))
+    tm.ingest_line(_state(10.02, "RUN", [0.41, 0.0, 0.22], 1020, 2, prof))
+    tm.ingest_line(json.dumps({"type": "mark", "id": 1, "t": 10.021, "kind": "fault",
+                               "text": "stall 300"}).encode())
+    tm.ingest_line(json.dumps({"type": "mark", "id": 2, "kind": "step", "text": "no t"}).encode())
+    for i, (frm, to, lat) in enumerate((("RUN", "DEGRADED", 900.0), ("DEGRADED", "HOLD", 2500.0))):
+        ev = _sample_event(i + 1, frm, to, "teleop_stale", lat, 3.0)
+        ev["t"] = 10.025 + i * 0.01
+        tm.ingest_line(json.dumps(ev).encode())
+    tm.ingest_line(_state(10.04, "HOLD", [0.43, 0.0, 0.22], 1040, 3, prof))
+    snap = tm.snapshot()
+    assert snap["counters"]["mark_msgs"] == 1 and snap["counters"]["lines_bad"] == 1, snap["counters"]
+    assert snap["marks"] == [{"id": 1, "t": 10.021, "kind": "fault", "text": "stall 300"}]
+    g = snap["ghost"]
+    # the last pose at or before the first stop-like command (DEGRADED -> HOLD at 10.035)
+    assert g and g["to"] == "HOLD" and g["tip"] == [0.41, 0.0, 0.22] and g["t"] == 10.02, g
+    lat = snap["latency"]
+    assert lat["bound_us"] == 2000 and lat["over"] == 1 and lat["n"] == 2, lat
+    # escalation keeps the first ghost; a restarted controller (ticks go back) drops it
+    ev = _sample_event(3, "HOLD", "ESTOP", "teleop_stale", 500.0, 1.0)
+    ev["t"] = 10.05
+    tm.ingest_line(json.dumps(ev).encode())
+    assert tm.snapshot()["ghost"]["to"] == "HOLD"
+    tm.ingest_line(_state(10.06, "ESTOP", [0.40, 0.0, 0.22], 5, 4, prof))
+    assert tm.snapshot()["ghost"] is None, "ghost must not survive a controller restart"
+    # moving again clears it too
+    ev = _sample_event(4, "RUN", "HOLD", "operator", 500.0, -1)
+    ev["t"] = 10.07
+    tm.ingest_line(_state(10.065, "RUN", [0.40, 0.0, 0.22], 10, 5, prof))
+    tm.ingest_line(json.dumps(ev).encode())
+    assert tm.snapshot()["ghost"]["to"] == "HOLD"
+    tm.ingest_line(_state(10.09, "RUN", [0.40, 0.0, 0.22], 30, 6, prof))
+    assert tm.snapshot()["ghost"] is None
+    # no profile: no bound
+    assert Telemetry().snapshot()["latency"]["bound_us"] is None
+    tm.reset()
+    snap = tm.snapshot()
+    assert snap["state"] is None and snap["marks"] == [] and snap["latency"]["n"] == 0
+
+
+def _selftest_replay():
+    """load_recording (plain and gzip, bad lines, restarts) and replay mode over HTTP."""
+    tmp = tempfile.mkdtemp(prefix="viz-selftest-")
+    try:
+        qnx = dict(SAMPLE_STATE, platform={"os": "QNX", "release": "8.0.0", "machine": "x86_64",
+                                           "ipc": "qnx-native", "sched": "SCHED_FIFO",
+                                           "prio": 63, "timers": 4})
+        lines = [json.dumps(dict(qnx, t=100.0 + 0.02 * i, seq=i)) for i in range(5)]
+        lines.insert(2, json.dumps({"type": "mark", "id": 1, "t": 100.03, "kind": "scenario",
+                                    "text": "01-x Test"}))
+        lines.insert(3, json.dumps(dict(_sample_event(1, "RUN", "HOLD", "operator", 50.0, -1),
+                                        t=100.01)))   # earlier than the line before it
+        lines.insert(1, "{broken")
+        lines.append("")
+        lines.append(json.dumps(dict(qnx, t=3.0, seq=1)))   # sentinel restarted
+        lines.append(json.dumps(dict(qnx, t=3.5, seq=2)))
+        plain = os.path.join(tmp, "rec.jsonl")
+        with open(plain, "w") as f:
+            f.write("\n".join(lines) + "\n")
+        gz = plain + ".gz"
+        with gzip.open(gz, "wt") as f:
+            f.write("\n".join(lines) + "\n")
+        for path in (plain, gz):
+            recs, bad = load_recording(path)
+            assert bad == 1 and len(recs) == 9, (path, bad, len(recs))
+            pts = [p for p, _ in recs]
+            assert pts == sorted(pts), "pace must be non-decreasing"
+            assert abs(pts[-1] - (100.08 + 0.5)) < 1e-6, pts   # restart continues the pace
+            (off, kind, text), = recording_marks(recs)
+            assert abs(off - 0.03) < 1e-9 and kind == "scenario" and text == "01-x Test"
+        empty = os.path.join(tmp, "empty.jsonl")
+        open(empty, "w").close()
+        try:
+            Replay(Telemetry(), empty)
+            raise AssertionError("an empty recording must be refused")
+        except ValueError:
+            pass
+
+        telemetry, replay, httpd = start_replay("127.0.0.1", 0, gz, at=0.05)
+        th = threading.Thread(target=httpd.serve_forever, kwargs={"poll_interval": 0.05},
+                              daemon=True)
+        th.start()
+        base = "http://127.0.0.1:%d" % httpd.server_address[1]
+        try:
+            replay.join(2.0)
+            assert not replay.is_alive(), "replay --replay-at must stop at its frame"
+            with urllib.request.urlopen(base + "/api/state", timeout=2) as r:
+                snap = json.loads(r.read().decode())
+            assert snap["mode"] == "replay" and snap["udp_port"] is None, snap["mode"]
+            rp = snap["replay"]
+            assert rp["frozen"] and rp["file"] == "rec.jsonl.gz" and rp["pos_s"] == 0.05, rp
+            assert snap["connected"] is True, "a paused replay is not 'stale'"
+            assert snap["state"]["seq"] == 2 and snap["state"]["platform"]["os"] == "QNX"
+            assert [m["text"] for m in snap["marks"]] == ["01-x Test"]
+            assert snap["counters"]["source"] == "replay: rec.jsonl.gz"
+            for q in ("/", "/?kiosk=1"):
+                with urllib.request.urlopen(base + q, timeout=2) as r:
+                    page = r.read().decode()
+                assert 'data-mode="replay"' in page and "Simulated replay" in page, q
+                assert ('data-kiosk="1"' in page) is ("kiosk" in q)
+        finally:
+            replay.stop()
+            httpd.shutdown()
+            httpd.server_close()
+            th.join(1.0)
+
+        # paced replay: about speed x real time, then it loops from a clean store
+        tm = Telemetry()
+        rp = Replay(tm, plain, speed=10.0, loop=False)
+        t_start = time.monotonic()
+        rp.start()
+        rp.join(2.0)
+        took = time.monotonic() - t_start
+        assert not rp.is_alive() and 0.04 <= took < 1.0, took   # 0.58 s of pace / 10
+        assert tm.snapshot()["replay"]["frozen"] is True
+    finally:
+        for name in os.listdir(tmp):
+            os.unlink(os.path.join(tmp, name))
+        os.rmdir(tmp)
+
+
+SAMPLE_DIR = os.path.join(HERE, "samples")
+
+
+def _selftest_sample():
+    """The shipped recording: a real host run of every scenario."""
+    path = os.path.join(SAMPLE_DIR, "host-scenarios-strict.jsonl.gz")
+    recs, bad = load_recording(path)
+    assert bad == 0 and len(recs) > 1000, (bad, len(recs))
+    marks = recording_marks(recs)
+    started = sorted({t.split("-")[0] for _, k, t in marks if k == "scenario" and t})
+    assert started == ["%02d" % i for i in range(1, 12)], started
+    assert any(k == "fault" for _, k, _ in marks)
+    tm = Telemetry()
+    for _, raw in recs:
+        tm.ingest_line(raw)
+    snap = tm.snapshot()
+    plat = snap["state"]["platform"]
+    assert plat["ipc"] == "linux-shim" and plat["os"] == "Linux", plat   # recorded on the host
+    assert snap["state"]["profile"]["name"] == "strict"
+    assert snap["latency"]["n"] > 30 and snap["latency"]["over"] == 0, snap["latency"]
+
+
 def selftest():
     t0 = time.monotonic()
     telemetry, udp, httpd = start("127.0.0.1", 0, 0)
@@ -657,10 +823,25 @@ def selftest():
                        "/design/fonts.css", "/design/tokens.css", "/static/app.js"):
             assert marker in html, "page missing %r" % marker
         assert "http://" not in html and "https://" not in html, "page must not load remote resources"
+        # live page: live mode, no kiosk; the replay label exists but only CSS for
+        # data-mode="replay" shows it; ?kiosk=1 is set server-side
+        assert snap["mode"] == "live" and snap["replay"] is None
+        assert 'data-mode="live"' in html and 'data-kiosk="0"' in html
+        for marker in ('id="replay-flag"', 'id="evidence"', 'id="ev-plat"', 'id="ev-tags"',
+                       'id="narr"', 'id="narr-cap"', 'id="narr-fault"', 'id="verdict"'):
+            assert marker in html, "page missing %r" % marker
+        for q, on in (("/?kiosk=1", True), ("/?kiosk=true", True), ("/?kiosk=0", False),
+                      ("/index.html?theme=light&kiosk=1", True), ("/?kiosky=1", False)):
+            page = get(q)[2].decode()
+            assert ('data-kiosk="1"' in page) is on and 'data-mode="live"' in page, q
         code, ctype, js = get("/static/app.js")
         assert code == 200 and "javascript" in ctype and b"/api/state" in js
-        code, ctype, _ = get("/static/app.css")
+        code, ctype, appcss = get("/static/app.css")
         assert code == 200 and ctype.startswith("text/css")
+        assert b'html[data-mode="replay"] .replay-flag' in appcss, "replay label CSS missing"
+        assert b"prefers-reduced-motion" in appcss and b'html[data-kiosk="1"]' in appcss
+        # the platform shown is the one in the telemetry: the script never names QNX itself
+        assert b"platformInfo(st ? st.platform" in js and b'"QNX 8' not in js
 
         # design tokens and every self-hosted font the stylesheet references
         code, ctype, tokens = get("/design/tokens.css")
@@ -700,7 +881,10 @@ def selftest():
         th.join(1.0)
         udp.stop()
     assert not th.is_alive() and not udp.is_alive(), "threads still running"
-    assert time.monotonic() - t0 < 5.0, "selftest too slow"
+    _selftest_store()
+    _selftest_replay()
+    _selftest_sample()
+    assert time.monotonic() - t0 < 8.0, "selftest too slow"
     print("viz selftest: OK")
     return 0
 

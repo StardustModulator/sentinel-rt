@@ -115,10 +115,10 @@
   <section class="card timeline" aria-labelledby="tl-h">
     <div class="card-head">
       <h2 id="tl-h">State timeline</h2>
-      <p class="sub"><span class="tl-key tl-key-fault">fault injected</span><span class="tl-key tl-key-scn">scenario start</span>last 60 s</p>
+      <p class="sub"><span class="tl-key tl-key-fault">fault injected</span><span class="tl-key tl-key-scn">scenario start</span><span id="tl-span">last 60 s</span></p>
     </div>
     <svg id="tl" viewBox="0 0 1200 96" preserveAspectRatio="none" role="img" aria-label="Safety state over the last 60 seconds, with fault injections marked"><defs><pattern id="hatch" width="10" height="10" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="10" height="10" fill="var(--st-ESTOP)"/><line x1="0" y1="0" x2="0" y2="10" class="tl-hatch"/></pattern></defs></svg>
-    <div class="tl-axis" aria-hidden="true"><span>−60 s</span><span>−45 s</span><span>−30 s</span><span>−15 s</span><span>now</span></div>
+    <div class="tl-axis" id="tl-axis" aria-hidden="true"><span>−60 s</span><span>−45 s</span><span>−30 s</span><span>−15 s</span><span>now</span></div>
   </section>
 
   <!-- latency -->

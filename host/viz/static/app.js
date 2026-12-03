@@ -387,7 +387,15 @@ function renderTimeline(snap) {
   const rp = remPx(), lane = Math.round(rp * 1.35);
   const y0 = lane + 2, y1 = Ht - lane - 2; // state lane
   if (!st || !hist.length) return;
-  const now = st.t, span = 60;
+  // the window grows with the run, 20 s up to 60 s, so a fresh run fills the strip
+  const now = st.t;
+  const span = Math.min(60, Math.max(20, Math.ceil((now - (snap.t_first != null ? snap.t_first : now)) / 10) * 10));
+  if (svg.dataset.span !== String(span)) {
+    svg.dataset.span = span;
+    $("tl-axis").innerHTML = [4, 3, 2, 1].map((k) => `<span>−${(span * k) / 4} s</span>`).join("") + "<span>now</span>";
+    $("tl-span").textContent = `last ${span} s`;
+    svg.setAttribute("aria-label", `Safety state over the last ${span} seconds, with fault injections marked`);
+  }
   const x = (t) => Math.max(0, Math.min(Wt, ((t - (now - span)) / span) * Wt));
   const charW = rp * 0.8125 * 0.62;
   for (let i = 0; i < hist.length; i++) {

@@ -70,7 +70,7 @@ ALL_OBJ := $(LIB_OBJ) $(SENTINEL_OBJ) $(CTL_OBJ) $(ARMSIM_OBJ) $(TELEOP_OBJ) $(F
            $(DEV_OBJ) $(BENCH_OBJ) $(T_CORE_OBJ) $(T_IPC_OBJ) $(T_KIN_OBJ) $(T_ARM_OBJ) \
            $(T_INTEG_OBJ) $(T_TEL_OBJ)
 
-.PHONY: all clean test unit integration bench qnx-check
+.PHONY: all clean test unit integration bench qnx-check viz
 
 all: $(addprefix $(BIN)/,$(PROGS) $(TESTS))
 
@@ -108,7 +108,7 @@ $(BIN)/test_tel: $(T_TEL_OBJ) $(LIB_OBJ)
 	$(LINK)
 
 ifeq ($(TARGET),qnx)
-test unit integration bench:
+test unit integration bench viz:
 	@echo "QNX binaries cannot run on the build host. Deploy with qnx/deploy.sh and run"
 	@echo "the tests on the target (see qnx/README.md)."
 	@exit 1
@@ -124,8 +124,13 @@ unit: all
 integration: all
 	$(BIN)/test_integration $(BIN)
 
-test: unit integration
+test: unit integration viz
+
+# dashboard: server self-test (no browser), then the page in headless Chrome
+# (tests/test_viz_ui.sh skips itself when no Chrome/Chromium is installed)
+viz:
 	python3 host/viz/viz.py --selftest
+	tests/test_viz_ui.sh
 
 bench: all
 	bench/run-bench.sh $(BIN)

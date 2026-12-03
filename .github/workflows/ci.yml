@@ -20,13 +20,15 @@ jobs:
       # still asserted, and the sentinel's configuration is unchanged.
       - name: Integration test (gating, ci profile)
         run: SRT_PROFILE=ci make integration
-      - name: Dashboard self-test (page, assets, fonts)
+      - name: Dashboard self-test (page, assets, fonts, replay, kiosk)
         run: python3 host/viz/viz.py --selftest
+      - name: Dashboard in headless Chrome (platform from telemetry, replay label)
+        run: tests/test_viz_ui.sh
       - name: Fault scenarios / demo (gating, ci profile)
         run: VIZ=0 PAUSE=0 SRT_PROFILE=ci ./scripts/demo-host.sh
       - name: QNX sources against documented QNX 8.0 prototypes (syntax only, not a qcc build)
         run: make qnx-check
       - name: Script syntax
         run: |
-          for f in scripts/demo-host.sh qnx/deploy.sh; do bash -n "$f"; done
+          for f in scripts/demo-host.sh scripts/screenshots.sh tests/test_viz_ui.sh qnx/deploy.sh; do bash -n "$f"; done
           for f in bench/run-bench.sh qnx/run-target.sh scenarios/run.sh scenarios/[0-9]*.sh; do sh -n "$f"; done
