@@ -1,0 +1,129 @@
+# Sentinel-RT build (GNU Make).
+#
+#   make                  host build (gcc) into build/host
+#   make test             unit tests + host integration test + dashboard self-test
+#   make bench            reaction-latency benchmark on the host
+#   make TARGET=qnx       cross-compile for QNX 8.0 x86_64 into build/qnx
+#                         (source ~/qnx800/qnxsdp-env.sh first; see qnx/README.md)
+#   make clean
+
+TARGET ?= host
+WERROR ?= -Werror
+
+ifeq ($(TARGET),qnx)
+  CC := qcc -Vgcc_ntox86_64
+  BUILD := build/qnx
+  OS_CPPFLAGS := -D_QNX_SOURCE
+  OS_LDLIBS := -lsocket -lm
+  THREADS :=
+  IPC_SRC := src/common/sipc_qnx.c
+  DEV_SRC := src/resmgr/resmgr_qnx.c
+else ifeq ($(TARGET),host)
+  ifeq ($(origin CC),default)
+    CC := gcc
+  endif
+  BUILD := build/host
+  OS_CPPFLAGS := -D_GNU_SOURCE
+  OS_LDLIBS := -lm
+  THREADS := -pthread
+  IPC_SRC := src/common/sipc_linux.c
+  DEV_SRC := src/resmgr/devshim_linux.c
+else
+  $(error TARGET must be 'host' or 'qnx', not '$(TARGET)')
+endif
+
+CFLAGS ?= -O2 -g
+CFLAGS += -std=c11 -Wall -Wextra $(WERROR) $(THREADS)
+CPPFLAGS += $(OS_CPPFLAGS) -Isrc/common -Isrc/sentinel -Isrc/armsim -Isrc/teleop -MMD -MP
+LDFLAGS += $(THREADS)
+LDLIBS += $(OS_LDLIBS)
+
+OBJ := $(BUILD)/obj
+BIN := $(BUILD)/bin
+
+# shared by every program: utilities, kinematics, IPC layer, rules, control client
+LIB_SRC := src/common/srt_util.c src/common/arm_model.c $(IPC_SRC) \
+           src/sentinel/sentinel_core.c src/sentinel/ctl_client.c
+LIB_OBJ := $(patsubst %.c,$(OBJ)/%.o,$(LIB_SRC))
+
+SENTINEL_OBJ := $(patsubst %.c,$(OBJ)/%.o,src/sentinel/sentinel_main.c src/sentinel/telemetry.c)
+CTL_OBJ      := $(patsubst %.c,$(OBJ)/%.o,src/sentinel/sentinelctl.c)
+ARMSIM_OBJ   := $(patsubst %.c,$(OBJ)/%.o,src/armsim/armsim.c src/armsim/arm_dyn.c)
+TELEOP_OBJ   := $(patsubst %.c,$(OBJ)/%.o,src/teleop/teleop.c src/teleop/trajectory.c)
+FAULTINJ_OBJ := $(patsubst %.c,$(OBJ)/%.o,src/faultinj/faultinj.c)
+DEV_OBJ      := $(patsubst %.c,$(OBJ)/%.o,$(DEV_SRC))
+BENCH_OBJ    := $(patsubst %.c,$(OBJ)/%.o,bench/latbench.c)
+
+T_CORE_OBJ  := $(patsubst %.c,$(OBJ)/%.o,tests/test_core.c)
+T_IPC_OBJ   := $(patsubst %.c,$(OBJ)/%.o,tests/test_ipc.c)
+T_KIN_OBJ   := $(patsubst %.c,$(OBJ)/%.o,tests/test_kin.c src/teleop/trajectory.c)
+T_ARM_OBJ   := $(patsubst %.c,$(OBJ)/%.o,tests/test_arm.c src/armsim/arm_dyn.c)
+T_INTEG_OBJ := $(patsubst %.c,$(OBJ)/%.o,tests/test_integration.c)
+
+PROGS := sentinel sentinelctl armsim teleop faultinj sentinel-dev latbench
+TESTS := test_core test_ipc test_kin test_arm test_integration
+ALL_OBJ := $(LIB_OBJ) $(SENTINEL_OBJ) $(CTL_OBJ) $(ARMSIM_OBJ) $(TELEOP_OBJ) $(FAULTINJ_OBJ) \
+           $(DEV_OBJ) $(BENCH_OBJ) $(T_CORE_OBJ) $(T_IPC_OBJ) $(T_KIN_OBJ) $(T_ARM_OBJ) \
+           $(T_INTEG_OBJ)
+
+.PHONY: all clean test unit integration bench
+
+all: $(addprefix $(BIN)/,$(PROGS) $(TESTS))
+
+$(OBJ)/%.o: %.c
+	@mkdir -p $(@D)
+	$(CC) $(CPPFLAGS) $(CFLAGS) -c -o $@ $<
+
+LINK = @mkdir -p $(@D) && echo "  LINK $@" && $(CC) $(LDFLAGS) -o $@ $^ $(LDLIBS)
+
+$(BIN)/sentinel: $(SENTINEL_OBJ) $(LIB_OBJ)
+	$(LINK)
+$(BIN)/sentinelctl: $(CTL_OBJ) $(LIB_OBJ)
+	$(LINK)
+$(BIN)/armsim: $(ARMSIM_OBJ) $(LIB_OBJ)
+	$(LINK)
+$(BIN)/teleop: $(TELEOP_OBJ) $(LIB_OBJ)
+	$(LINK)
+$(BIN)/faultinj: $(FAULTINJ_OBJ) $(LIB_OBJ)
+	$(LINK)
+$(BIN)/sentinel-dev: $(DEV_OBJ) $(LIB_OBJ)
+	$(LINK)
+$(BIN)/latbench: $(BENCH_OBJ) $(LIB_OBJ)
+	$(LINK)
+$(BIN)/test_core: $(T_CORE_OBJ) $(LIB_OBJ)
+	$(LINK)
+$(BIN)/test_ipc: $(T_IPC_OBJ) $(LIB_OBJ)
+	$(LINK)
+$(BIN)/test_kin: $(T_KIN_OBJ) $(LIB_OBJ)
+	$(LINK)
+$(BIN)/test_arm: $(T_ARM_OBJ) $(LIB_OBJ)
+	$(LINK)
+$(BIN)/test_integration: $(T_INTEG_OBJ) $(LIB_OBJ)
+	$(LINK)
+
+ifeq ($(TARGET),qnx)
+test unit integration bench:
+	@echo "QNX binaries cannot run on the build host. Deploy with qnx/deploy.sh and run"
+	@echo "the tests on the target (see qnx/README.md)."
+	@exit 1
+else
+unit: all
+	$(BIN)/test_core
+	$(BIN)/test_ipc
+	$(BIN)/test_kin
+	$(BIN)/test_arm
+
+integration: all
+	$(BIN)/test_integration $(BIN)
+
+test: unit integration
+	python3 host/viz/viz.py --selftest
+
+bench: all
+	bench/run-bench.sh $(BIN)
+endif
+
+clean:
+	rm -rf build/host build/qnx
+
+-include $(patsubst %.o,%.d,$(ALL_OBJ))
