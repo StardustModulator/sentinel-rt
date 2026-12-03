@@ -1,0 +1,16 @@
+build/
+build-*/
+*.o
+*.a
+__pycache__/
+*.pyc
+.venv/
+/out/
+*.log
+.env
+*.pem
+*.key
+qnx800/
+qnx-target/
+*.qcow2
+*.img
