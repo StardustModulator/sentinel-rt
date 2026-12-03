@@ -24,3 +24,19 @@ No Devpost/QNX registration or submission by agents. No money. No secrets. Don't
 - CI: same commit passed on main (run 47080874050) but the demo step flaked on core-v0 (run 47080873975): "2 unexpected results"
   (nofly-zone scenario ended in teleop_stale SAFE_STOP; arm_overruns 10, jitter 2.5 ms on the shared runner). Timing-sensitive
   on non-RT runners. Next Claude session: make the host demo robust on CI (or non-gating), keep unit/integration tests gating.
+
+## Dec 3, 3:35 PM IST: Claude session #2 started (branch `day2`)
+- Prompt: /workspace/projects/qnx-sentinel-rt-prompt2.md ; log: /workspace/projects/qnx-sentinel-rt-claude2.log ; timeout 3 h.
+- Tasks: CI demo flake (strict default + ci profile), dashboard v1 + athrix polish, QNX 8.0 API review vs official docs,
+  non-blocking stop path for a hung armsim, scenarios/ + docs/codelab/OUTLINE.md.
+- Palette tokens + OFL fonts copied (read-only) from benchtop-lab docs into host/viz/design/.
+- After it ends: verify make/test/demo locally (both profiles), push day2, check CI, ff-merge to main only if green.
+
+## Dec 3, 4:25 PM IST: session #2 checkpoint (still running, not duplicated)
+- Item 1 (CI flake): root cause found and fixed in 82715f9. demo-host.sh restarted teleop right after SIGTERM; the new
+  instance could lose the race for the channel name (EADDRINUSE) and the link went silent for 1 s -> correct teleop_stale
+  SAFE_STOP. faultinj kill now waits for the victim to exit; servers retry channel creation briefly. Unit+integration green.
+- Item 4 (non-blocking stop path) committed in 2059e4a (command/ack pulses, ack deadline, escalation). At this commit the demo
+  scenario 6 ("controller hang") now escalates to ESTOP instead of the old expected SAFE_STOP: demo 0/5 locally until the
+  scenario expectations are updated (Claude is mid-way on that). day2 NOT pushed yet.
+- Items 2 (dashboard), 3 (QNX API review), 5 (scenarios + codelab outline): pending in this session.
