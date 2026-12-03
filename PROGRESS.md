@@ -62,3 +62,11 @@ No Devpost/QNX registration or submission by agents. No money. No secrets. Don't
   sessions). Strict bounds are meant for QNX / a quiet host; that run is a host-load artefact, not a logic failure. Re-run the strict
   demo on a quiet box before judging.
 - Session #2 (pid 1690734) is STILL running (it was never dead); no dashboard-pass-2 session started yet (one session at a time).
+
+## Dec 3, 5:30 PM IST: STOPPED on Claude usage limit
+- Session #2 ended on "You've hit your 5-hour limit, resets 7:10pm IST (out of usage credits)". RoboPreflight's session hit the same
+  limit (shared account). No new Claude session started; no retries.
+- Last green commit: 2601cc4 (strict profile: ack bound 2 ms on QNX, 10 ms non-RT host). Clean clone: all tests pass, strict demo 3/3
+  on a quiet box, CI run 47100096426 green. main = day2 = 2601cc4.
+- Pending after the limit resets (>= 7:10 PM IST) and only if Benchtop Lab isn't starved: dashboard polish pass 2 (video-ready)
+  as ONE session. Check session #2's final summary for anything unfinished before relaunching.
