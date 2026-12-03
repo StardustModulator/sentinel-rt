@@ -121,3 +121,8 @@ No Devpost/QNX registration or submission by agents. No money. No secrets. Don't
   23 checks), strict demo 3/3, qnx-check OK. No usage limit; session ended normally. All branches kept.
 - Best screenshots: docs/media/dashboard.png (1920x1080, HOLD) and docs/media/state-estop.png. Host-Linux replay data only (labelled).
 - Still open: real QNX build + QEMU run (needs Shiva's myQNX licence + SDP), codelab draft from outline, video script, Devpost text.
+
+## Dec 3, 9:30 PM IST: docs drafts session started (branch docs-drafts, off main e4a5c7b+)
+- Claude pid 2049202 (timeout wrapper 2049200); prompt /workspace/projects/qnx-sentinel-rt-prompt5.md; log /workspace/projects/qnx-sentinel-rt-claude5.log; cap 2 h.
+- Deliverables: docs/codelab/CODELAB.md, docs/video/SCRIPT.md, docs/devpost/SUBMISSION.md (drafts, host data marked TODO-QNX). Nothing posted.
+- Rules: PID-only kills; on a usage-limit message commit green, PARTIAL here, stop. Then PR to main on green CI.
