@@ -11,12 +11,22 @@ and the self-hosted fonts in design/ (see design/NOTICE.md). Nothing is
 loaded from a CDN; only files under those two directories are served.
 
     python3 host/viz/viz.py [--udp-port 47000] [--http-port 8080] [--bind 127.0.0.1]
+                            [--record FILE.jsonl]
+    python3 host/viz/viz.py --demo-replay host/viz/samples/host-scenarios.jsonl.gz
+                            [--replay-speed 1] [--replay-at SECONDS] [--no-loop]
+    python3 host/viz/viz.py --replay-list FILE
     python3 host/viz/viz.py --selftest
+
+Replay mode plays recorded telemetry (the raw JSON lines, paced by their
+sentinel timestamps) instead of listening for UDP. The page is then always
+labelled SIMULATED REPLAY, and the UDP port is never opened, so recorded and
+live data can't mix. ?kiosk=1 hides the page chrome for screen recording.
 """
 
 import argparse
 import bisect
 import collections
+import gzip
 import json
 import re
 import math
@@ -35,6 +45,11 @@ MAX_EVENTS = 200
 MAX_SAMPLES = 5000
 TRAIL_LEN = 150         # tip positions (~3 s at the sentinel's 50 Hz state rate)
 TIMELINE_S = 300.0      # state history kept for the timeline
+MAX_MARKS = 200         # scenario / step / fault annotations kept
+POSE_KEEP = 100         # recent arm poses (~2 s), to find the pose at a stop command
+STOPLIKE = ("HOLD", "SAFE_STOP", "ESTOP")
+MOVING = ("RUN", "DEGRADED")
+REPLAY_LOOP_GAP_S = 3.0 # pause before a looping replay starts again
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 STATIC_DIR = os.path.join(HERE, "static")
@@ -80,14 +95,16 @@ def _vec3(v):
     return None
 
 
-def _stats(samples):
-    """Percentiles (nearest-rank) + log histogram of a list of non-negative floats."""
+def _stats(samples, bound=None):
+    """Percentiles (nearest-rank) + log histogram of a list of non-negative floats,
+    and how many exceed bound (None: no bound known)."""
     counts = [0] * _N_BINS
     for s in samples:
         i = bisect.bisect_right(HIST_EDGES, s) - 1
         counts[min(max(i, 0), _N_BINS - 1)] += 1
     out = {"n": len(samples), "edges": HIST_EDGES, "counts": counts,
-           "p50": None, "p90": None, "p99": None, "max": None, "min": None, "mean": None}
+           "p50": None, "p90": None, "p99": None, "max": None, "min": None, "mean": None,
+           "bound_us": bound, "over": None if bound is None else sum(1 for x in samples if x > bound)}
     if samples:
         srt = sorted(samples)
         n = len(srt)
@@ -103,11 +120,18 @@ def _stats(samples):
 class Telemetry(object):
     def __init__(self):
         self.lock = threading.Lock()
+        self.replay = None           # dict describing the replay, None when live
+        self._reset()
+
+    def _reset(self):
         self.state = None
         self.events = collections.deque(maxlen=MAX_EVENTS)
+        self.marks = collections.deque(maxlen=MAX_MARKS)
         self.latency = collections.deque(maxlen=MAX_SAMPLES)
         self.timer_late = collections.deque(maxlen=MAX_SAMPLES)
         self.trail = collections.deque(maxlen=TRAIL_LEN)
+        self.poses = collections.deque(maxlen=POSE_KEEP)
+        self.ghost = None            # arm pose when the last stop-like command was sent
         self.timeline = []           # [[t, state], ...] on the sentinel's clock
         self.t_first = None
         self.datagrams = 0
@@ -115,10 +139,16 @@ class Telemetry(object):
         self.lines_bad = 0
         self.n_state = 0
         self.n_event = 0
+        self.n_mark = 0
         self.seq_gaps = 0
         self.last_seq = None
         self.last_rx = None          # time.monotonic() of last datagram
         self.source = None
+
+    def reset(self):
+        """Forget everything received (a looping replay starts again)."""
+        with self.lock:
+            self._reset()
 
     def ingest_datagram(self, data, addr=None):
         with self.lock:
@@ -157,6 +187,8 @@ class Telemetry(object):
                 if t is not None and isinstance(name, str):
                     if self.t_first is None or (self.timeline and t < self.timeline[-1][0]):
                         self.t_first, self.timeline = t, []   # (re)started sentinel
+                        self.poses.clear()
+                        self.ghost = None
                     if not self.timeline or self.timeline[-1][1] != name:
                         self.timeline.append([t, name])
                     while len(self.timeline) > 1 and self.timeline[1][0] < t - TIMELINE_S:
@@ -164,6 +196,12 @@ class Telemetry(object):
                 tip = _vec3(msg.get("tip"))
                 if tip is not None:
                     self.trail.append(tip)
+                pose = self._pose(msg)
+                if t is not None and pose is not None:
+                    self.poses.append((t, pose))
+                if (self.ghost is not None and name in MOVING and t is not None
+                        and t > self.ghost["event_t"]):
+                    self.ghost = None                       # moving again
             elif kind == "event":
                 self.lines_ok += 1
                 self.n_event += 1
@@ -175,22 +213,64 @@ class Telemetry(object):
                 late = _num(msg.get("timer_late_us"))
                 if late is not None and late >= 0:
                     self.timer_late.append(late)
+                self._maybe_ghost(msg)
+            elif kind == "mark" and _num(msg.get("t")) is not None:
+                self.lines_ok += 1
+                self.n_mark += 1
+                self.marks.append({"id": msg.get("id"), "t": _num(msg.get("t")),
+                                   "kind": str(msg.get("kind", "note")),
+                                   "text": str(msg.get("text", ""))[:300]})
             else:
                 self.lines_bad += 1
+
+    @staticmethod
+    def _pose(msg):
+        pts = [_vec3(msg.get(k)) for k in ("shoulder", "elbow", "tip")]
+        if any(p is None for p in pts):
+            return None
+        return {"base": _vec3(msg.get("base")) or [0.0, 0.0, 0.0],
+                "shoulder": pts[0], "elbow": pts[1], "tip": pts[2]}
+
+    def _maybe_ghost(self, ev):
+        """On the first stop-like command (RUN/DEGRADED -> HOLD/SAFE_STOP/ESTOP),
+        remember the last pose reported at or before the detection: the arm
+        view shows it as a ghost, so how far the arm moved after the command
+        is visible. Cleared when the arm is allowed to move again."""
+        t = _num(ev.get("t"))
+        if t is None or ev.get("to") not in STOPLIKE or ev.get("from") not in MOVING:
+            return
+        best = None
+        for pt, pose in self.poses:
+            if pt <= t + 1e-9:
+                best = (pt, pose)
+        if best is None and self.poses:
+            best = self.poses[0]
+        if best is not None:
+            g = dict(best[1])
+            g.update(t=best[0], event_t=t, to=ev.get("to"), cause=ev.get("cause"))
+            self.ghost = g
 
     def snapshot(self):
         with self.lock:
             now = time.monotonic()
             age = None if self.last_rx is None else now - self.last_rx
+            replay = dict(self.replay) if self.replay is not None else None
+            prof = (self.state or {}).get("profile")
+            bound = _num(prof.get("ack_bound_us")) if isinstance(prof, dict) else None
             snap = {
                 "server_time": time.time(),
+                "mode": "replay" if replay is not None else "live",
+                "replay": replay,
                 "age_s": age,
-                "connected": age is not None and age <= STALE_S,
+                # a replay is its own source: paused or not, it is never "stale"
+                "connected": replay is not None and self.last_rx is not None
+                             or (age is not None and age <= STALE_S),
                 "stale_after_s": STALE_S,
                 "counters": {
                     "datagrams": self.datagrams, "lines_ok": self.lines_ok,
                     "lines_bad": self.lines_bad, "state_msgs": self.n_state,
-                    "event_msgs": self.n_event, "seq_gaps": self.seq_gaps,
+                    "event_msgs": self.n_event, "mark_msgs": self.n_mark,
+                    "seq_gaps": self.seq_gaps,
                     "source": self.source,
                 },
                 "state": self.state,
@@ -198,10 +278,12 @@ class Telemetry(object):
                 "timeline": [list(x) for x in self.timeline],
                 "t_first": self.t_first,
                 "events": list(reversed(self.events)),
+                "marks": list(self.marks),
+                "ghost": self.ghost,
                 "latency": list(self.latency),
                 "timer_late": list(self.timer_late),
             }
-        snap["latency"] = _stats(snap["latency"])
+        snap["latency"] = _stats(snap["latency"], bound if bound and bound > 0 else None)
         snap["timer_late"] = _stats(snap["timer_late"])
         return snap
 
@@ -211,9 +293,10 @@ class Telemetry(object):
 # --------------------------------------------------------------------------
 
 class UdpListener(threading.Thread):
-    def __init__(self, telemetry, bind, port):
+    def __init__(self, telemetry, bind, port, record=None):
         threading.Thread.__init__(self, name="viz-udp", daemon=True)
         self.telemetry = telemetry
+        self.record = record         # open binary file: every datagram, as received
         self.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         self.sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         self.sock.bind((bind, port))
@@ -230,12 +313,137 @@ class UdpListener(threading.Thread):
             except OSError:
                 break
             self.telemetry.ingest_datagram(data, addr)
+            if self.record is not None:
+                self.record.write(data if data.endswith(b"\n") else data + b"\n")
+                self.record.flush()
 
     def stop(self):
         self._stop_evt.set()
         if self.is_alive():
             self.join(1.0)
         self.sock.close()
+        if self.record is not None:
+            self.record.close()
+
+
+# --------------------------------------------------------------------------
+# Replay of recorded telemetry (always labelled as such on the page)
+# --------------------------------------------------------------------------
+
+def load_recording(path):
+    """Read a telemetry recording: the sentinel's JSON lines as received
+    (`viz.py --record`), optionally gzipped. Returns (lines, bad) where lines
+    is [(pace_t, raw_bytes)] in file order. pace_t is the line's own "t" made
+    non-decreasing (events and marks carry their detection time, slightly
+    before the state line sent with them); a sentinel restart inside the file
+    (its clock jumps back) continues from where the previous run ended."""
+    opener = gzip.open if path.endswith(".gz") else open
+    out, bad = [], 0
+    prev, offset = None, 0.0
+    with opener(path, "rb") as f:
+        for raw in f:
+            raw = raw.strip()
+            if not raw:
+                continue
+            try:
+                msg = json.loads(raw.decode("utf-8", "replace"))
+                t = _num(msg.get("t")) if isinstance(msg, dict) else None
+            except ValueError:
+                t = None
+            if t is None:
+                bad += 1
+                continue
+            pt = t + offset
+            if prev is not None and pt < prev - 1.0:     # restarted sentinel
+                offset += prev - t
+                pt = prev
+            prev = pt if prev is None else max(prev, pt)
+            out.append((prev, raw))
+    return out, bad
+
+
+def recording_marks(lines):
+    """[(offset_s, kind, text)] of the scenario/step/fault marks in a recording."""
+    if not lines:
+        return []
+    t0 = lines[0][0]
+    out = []
+    for pt, raw in lines:
+        if b'"mark"' not in raw:
+            continue
+        msg = json.loads(raw.decode("utf-8", "replace"))
+        if msg.get("type") == "mark":
+            out.append((pt - t0, str(msg.get("kind")), str(msg.get("text", ""))))
+    return out
+
+
+class Replay(threading.Thread):
+    """Feeds a recording into a Telemetry at its recorded pace (times speed).
+    at: stop at this many seconds into the recording and hold that frame
+    (deterministic screenshots). loop: start again at the end."""
+
+    def __init__(self, telemetry, path, speed=1.0, at=None, loop=True):
+        threading.Thread.__init__(self, name="viz-replay", daemon=True)
+        self.telemetry = telemetry
+        self.lines, self.bad = load_recording(path)
+        if not self.lines:
+            raise ValueError("%s: no telemetry lines with a timestamp" % path)
+        self.speed = max(0.01, float(speed))
+        self.at = at
+        self.loop = loop and at is None
+        self.name_ = os.path.basename(path)
+        self.t0 = self.lines[0][0]
+        self.duration = self.lines[-1][0] - self.t0
+        self._stop_evt = threading.Event()
+        self.pos = 0.0
+        self.loops = 0
+        self._publish(False)
+
+    def _publish(self, frozen):
+        with self.telemetry.lock:
+            self.telemetry.replay = {
+                "file": self.name_, "duration_s": round(self.duration, 3),
+                "pos_s": round(self.pos, 3), "speed": self.speed, "frozen": frozen,
+                "loops": self.loops, "skipped_lines": self.bad}
+            self.telemetry.source = "replay: " + self.name_
+
+    def run(self):
+        while not self._stop_evt.is_set():
+            start = time.monotonic()
+            last_pub = 0.0
+            for pt, raw in self.lines:
+                rel = pt - self.t0
+                if self.at is not None and rel > self.at:
+                    break
+                if self.at is None:
+                    wait = start + rel / self.speed - time.monotonic()
+                    if wait > 0 and self._stop_evt.wait(wait):
+                        return
+                elif self._stop_evt.is_set():
+                    return
+                self.telemetry.ingest_datagram(raw)
+                self.pos = rel
+                if rel - last_pub >= 0.1:
+                    last_pub = rel
+                    self._publish(False)
+            if self.at is not None:
+                self.pos = min(self.at, self.duration)
+                self._publish(True)
+                return
+            if not self.loop:
+                self._publish(True)
+                return
+            if self._stop_evt.wait(REPLAY_LOOP_GAP_S):
+                return
+            self.loops += 1
+            self.telemetry.reset()
+            self.pos = 0.0
+            self._publish(False)
+
+    def stop(self):
+        self._stop_evt.set()
+        if self.is_alive():
+            self.join(1.0)
 
 
 # --------------------------------------------------------------------------
@@ -246,10 +454,27 @@ class VizServer(ThreadingHTTPServer):
     daemon_threads = True
     allow_reuse_address = True
 
-    def __init__(self, addr, telemetry, udp_port=None):
+    def __init__(self, addr, telemetry, udp_port=None, replay=False):
         self.telemetry = telemetry
         self.udp_port = udp_port
+        self.replay = replay
         ThreadingHTTPServer.__init__(self, addr, Handler)
+
+
+def render_page(html, replay, kiosk):
+    """index.html with the server-side flags set on <html>: data-mode="replay"
+    makes the SIMULATED REPLAY label visible before any script runs (and the
+    script cannot turn it off); data-kiosk="1" is the recording layout."""
+    if replay:
+        html = html.replace('data-mode="live"', 'data-mode="replay"', 1)
+    if kiosk:
+        html = html.replace('data-kiosk="0"', 'data-kiosk="1"', 1)
+    return html
+
+
+def _flag(query, name):
+    v = urllib.parse.parse_qs(query).get(name, [""])[-1].lower()
+    return v in ("1", "true", "yes", "on")
 
 
 def resolve_asset(path):
@@ -294,7 +519,8 @@ class Handler(BaseHTTPRequestHandler):
         self.do_GET()
 
     def do_GET(self):
-        path = urllib.parse.urlsplit(self.path).path
+        url = urllib.parse.urlsplit(self.path)
+        path = url.path
         try:
             if path == "/api/state":
                 snap = self.server.telemetry.snapshot()
@@ -311,6 +537,9 @@ class Handler(BaseHTTPRequestHandler):
                 return
             with open(full, "rb") as f:
                 body = f.read()
+            if full == os.path.join(STATIC_DIR, "index.html"):
+                body = render_page(body.decode("utf-8"), self.server.replay,
+                                   _flag(url.query, "kiosk")).encode("utf-8")
             ext = os.path.splitext(full)[1].lower()
             cache = "max-age=86400" if ext == ".woff2" else "no-cache"
             self._send(200, body, MIME[ext], {"Cache-Control": cache})
@@ -318,9 +547,10 @@ class Handler(BaseHTTPRequestHandler):
             pass
 
 
-def start(bind, udp_port, http_port):
+def start(bind, udp_port, http_port, record=None):
     telemetry = Telemetry()
-    udp = UdpListener(telemetry, bind, udp_port)
+    rec = open(record, "ab") if record else None
+    udp = UdpListener(telemetry, bind, udp_port, rec)
     try:
         httpd = VizServer((bind, http_port), telemetry, udp.port)
     except Exception:
@@ -328,6 +558,15 @@ def start(bind, udp_port, http_port):
         raise
     udp.start()
     return telemetry, udp, httpd
+
+
+def start_replay(bind, http_port, path, speed=1.0, at=None, loop=True):
+    """Replay mode: no UDP socket at all, the recording is the only source."""
+    telemetry = Telemetry()
+    replay = Replay(telemetry, path, speed, at, loop)
+    httpd = VizServer((bind, http_port), telemetry, None, replay=True)
+    replay.start()
+    return telemetry, replay, httpd
 
 
 # --------------------------------------------------------------------------
@@ -476,6 +715,17 @@ def main(argv=None):
     ap.add_argument("--http-port", type=int, default=8080, help="dashboard HTTP port")
     ap.add_argument("--bind", default="127.0.0.1",
                     help="address for both listeners (0.0.0.0 to accept a remote target)")
+    ap.add_argument("--record", metavar="FILE",
+                    help="live mode: also append every received telemetry line to FILE")
+    ap.add_argument("--demo-replay", metavar="FILE",
+                    help="replay a recording (.jsonl or .jsonl.gz) instead of listening for "
+                         "UDP; the page is labelled SIMULATED REPLAY")
+    ap.add_argument("--replay-speed", type=float, default=1.0, help="replay speed factor")
+    ap.add_argument("--replay-at", type=float, metavar="SECONDS",
+                    help="replay up to SECONDS into the recording, then hold that frame")
+    ap.add_argument("--no-loop", action="store_true", help="replay once, then hold the end")
+    ap.add_argument("--replay-list", metavar="FILE",
+                    help="print the recording's duration and marks (with offsets) and exit")
     ap.add_argument("--selftest", action="store_true", help="run the self-test and exit")
     args = ap.parse_args(argv)
 
@@ -486,13 +736,37 @@ def main(argv=None):
             print("viz selftest: FAIL: %s: %s" % (type(e).__name__, e), file=sys.stderr)
             return 1
 
+    if args.replay_list:
+        lines, bad = load_recording(args.replay_list)
+        dur = lines[-1][0] - lines[0][0] if lines else 0.0
+        print("%s: %d lines, %.1f s, %d skipped" % (args.replay_list, len(lines), dur, bad))
+        for off, kind, text in recording_marks(lines):
+            print("%8.2f  %-8s %s" % (off, kind, text or "(end)"))
+        return 0
+
+    if args.demo_replay and args.record:
+        ap.error("--record is for live telemetry; it can't be combined with --demo-replay")
     try:
-        _telemetry, udp, httpd = start(args.bind, args.udp_port, args.http_port)
+        if args.demo_replay:
+            _telemetry, udp, httpd = start_replay(args.bind, args.http_port, args.demo_replay,
+                                                  args.replay_speed, args.replay_at,
+                                                  not args.no_loop)
+        else:
+            _telemetry, udp, httpd = start(args.bind, args.udp_port, args.http_port, args.record)
     except OSError as e:
-        print("viz: cannot bind: %s" % e, file=sys.stderr)
+        print("viz: cannot start: %s" % e, file=sys.stderr)
+        return 2
+    except ValueError as e:
+        print("viz: %s" % e, file=sys.stderr)
         return 2
     host = "localhost" if args.bind in ("127.0.0.1", "0.0.0.0", "") else args.bind
-    print("Sentinel-RT viz: telemetry on udp://%s:%d" % (args.bind, udp.port))
+    if args.demo_replay:
+        print("Sentinel-RT viz: SIMULATED REPLAY of %s (%.1f s%s), no UDP listener"
+              % (args.demo_replay, udp.duration,
+                 ", held at %.2f s" % args.replay_at if args.replay_at is not None else ""))
+    else:
+        print("Sentinel-RT viz: telemetry on udp://%s:%d%s" % (
+            args.bind, udp.port, ", recording to " + args.record if args.record else ""))
     print("Sentinel-RT viz: open http://%s:%d/  (Ctrl-C to quit)"
           % (host, httpd.server_address[1]), flush=True)
     def _on_term(signum, frame):

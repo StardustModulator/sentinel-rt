@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" data-md-color-scheme="slate">
+<html lang="en" data-md-color-scheme="slate" data-mode="live" data-kiosk="0">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -12,7 +12,12 @@
 <header class="top">
   <div class="brand">
     <h1>Sentinel<span class="dash">-</span>RT</h1>
-    <p class="tag">Hard-real-time safety supervisor for a teleoperated surgical arm · QNX 8.0</p>
+    <p class="tag">Hard-real-time safety supervisor for a teleoperated surgical arm</p>
+  </div>
+  <!-- Visible from the server-rendered data-mode alone; the script can't hide it. -->
+  <div class="replay-flag" id="replay-flag" role="status">
+    <span class="rf-main">Simulated replay</span>
+    <span class="rf-sub" id="replay-sub">recorded telemetry · not live</span>
   </div>
   <div class="link" id="link" role="status" aria-live="polite">
     <span class="dot" aria-hidden="true"></span><span id="link-text">waiting for telemetry</span>
@@ -24,6 +29,31 @@
   </dl>
   <button class="theme" id="theme" type="button" aria-label="Switch light or dark theme">Light</button>
 </header>
+
+<!-- What this is running on, as the sentinel itself reports it (never assumed). -->
+<section class="evidence" id="evidence" aria-label="Platform and mechanisms in use">
+  <div class="ev-plat">
+    <span class="ev-k">platform</span>
+    <span class="ev-v" id="ev-plat" data-kind="none">no telemetry yet</span>
+    <span class="ev-sched" id="ev-sched"></span>
+  </div>
+  <div class="ev-group"><span class="ev-k" id="ev-mech">mechanisms</span>
+    <ul class="ev-tags" id="ev-tags" aria-label="Mechanisms in use"></ul></div>
+</section>
+
+<!-- Narration from the scenario runner's marks. -->
+<section class="narr" id="narr" aria-live="polite" aria-label="Scenario">
+  <div class="narr-scn">
+    <span class="narr-id" id="narr-id">—</span>
+    <span class="narr-title" id="narr-title">No scenario running</span>
+  </div>
+  <p class="narr-cap" id="narr-cap">Live supervision. Scenario captions appear here when scenarios/run.sh drives the system.</p>
+  <div class="narr-fault" id="narr-fault" hidden>
+    <span class="nf-k">fault injected</span>
+    <span class="nf-what" id="nf-what"></span>
+    <span class="nf-age" id="nf-age"></span>
+  </div>
+</section>
 
 <main class="grid">
   <!-- hero: the safety state -->
@@ -42,7 +72,7 @@
       <div><dt>arm in force</dt><dd id="f-armmode">-</dd></div>
     </dl>
     <p class="ladder" aria-hidden="true">
-      <span data-s="RUN">Run</span><span data-s="DEGRADED">Degraded</span><span data-s="HOLD">Hold</span><span data-s="SAFE_STOP">Safe stop</span><span data-s="ESTOP">E-stop</span>
+      <span data-s="RUN">Run</span><span data-s="DEGRADED">Degr.</span><span data-s="HOLD">Hold</span><span data-s="SAFE_STOP">Safe stop</span><span data-s="ESTOP">E-stop</span>
     </p>
   </section>
 
@@ -63,7 +93,8 @@
       </figure>
     </div>
     <ul class="legend" aria-label="Arm view legend">
-      <li><span class="sw sw-arm"></span>arm links</li>
+      <li><span class="sw sw-arm"></span>arm</li>
+      <li><span class="sw sw-ghost"></span>pose at stop command</li>
       <li><span class="sw sw-trail"></span>tip trail (3 s)</li>
       <li><span class="sw sw-vessel"></span>vessel</li>
       <li><span class="sw sw-hold"></span>hold margin</li>
@@ -84,9 +115,9 @@
   <section class="card timeline" aria-labelledby="tl-h">
     <div class="card-head">
       <h2 id="tl-h">State timeline</h2>
-      <p class="sub">last 60 s</p>
+      <p class="sub"><span class="tl-key tl-key-fault">fault injected</span><span class="tl-key tl-key-scn">scenario start</span>last 60 s</p>
     </div>
-    <svg id="tl" viewBox="0 0 1200 64" preserveAspectRatio="none" role="img" aria-label="Safety state over the last 60 seconds"><defs><pattern id="hatch" width="10" height="10" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="10" height="10" fill="var(--st-ESTOP)"/><line x1="0" y1="0" x2="0" y2="10" class="tl-hatch"/></pattern></defs></svg>
+    <svg id="tl" viewBox="0 0 1200 96" preserveAspectRatio="none" role="img" aria-label="Safety state over the last 60 seconds, with fault injections marked"><defs><pattern id="hatch" width="10" height="10" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="10" height="10" fill="var(--st-ESTOP)"/><line x1="0" y1="0" x2="0" y2="10" class="tl-hatch"/></pattern></defs></svg>
     <div class="tl-axis" aria-hidden="true"><span>−60 s</span><span>−45 s</span><span>−30 s</span><span>−15 s</span><span>now</span></div>
   </section>
 
@@ -96,15 +127,17 @@
       <h2 id="lat-h">Reaction latency</h2>
       <p class="sub">detection → command in force at the arm</p>
     </div>
-    <div class="tiles">
-      <div class="tile"><span class="k">p50</span><span class="v" id="l-p50">-</span></div>
-      <div class="tile"><span class="k">p99</span><span class="v" id="l-p99">-</span></div>
-      <div class="tile"><span class="k">max</span><span class="v" id="l-max">-</span></div>
-      <div class="tile"><span class="k">n</span><span class="v" id="l-n">-</span></div>
-    </div>
-    <div class="hist-wrap">
-      <svg id="hist-lat" viewBox="0 0 560 190" role="img" aria-label="Histogram of reaction latency, logarithmic bins"></svg>
-      <div class="tip" id="hist-tip" role="tooltip" hidden></div>
+    <p class="verdict" id="verdict" data-v="none">no bound announced</p>
+    <div class="lat-body">
+      <div class="tiles">
+        <div class="tile"><span class="k">p50</span><span class="v" id="l-p50">-</span></div>
+        <div class="tile"><span class="k">p99</span><span class="v" id="l-p99">-</span></div>
+        <div class="tile" id="t-max"><span class="k">max</span><span class="v" id="l-max">-</span></div>
+      </div>
+      <div class="hist-wrap">
+        <svg id="hist-lat" viewBox="0 0 560 190" role="img" aria-label="Histogram of reaction latency, logarithmic bins, with the profile's bound"></svg>
+        <div class="tip" id="hist-tip" role="tooltip" hidden></div>
+      </div>
     </div>
     <table class="sr-only" id="hist-table"><caption>Reaction latency histogram</caption><thead><tr><th>from (µs)</th><th>to (µs)</th><th>count</th></tr></thead><tbody></tbody></table>
   </section>
@@ -122,11 +155,11 @@
   <section class="card events" aria-labelledby="ev-h">
     <div class="card-head">
       <h2 id="ev-h">Event log</h2>
-      <p class="sub">newest first</p>
+      <p class="sub">newest first · faults marked</p>
     </div>
     <div class="ev-scroll">
       <table id="events">
-        <thead><tr><th>#</th><th class="num">age</th><th>transition</th><th>cause</th><th class="num">value</th><th>ack</th><th class="num">latency</th></tr></thead>
+        <thead><tr><th>#</th><th class="num">age</th><th>transition</th><th>cause</th><th class="num">value</th><th class="num" title="detection to command in force at the arm; the ack state when there was no ack">ack in</th></tr></thead>
         <tbody></tbody>
       </table>
     </div>
