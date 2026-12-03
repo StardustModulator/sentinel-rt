@@ -2,7 +2,7 @@
 
 **A hard-real-time safety supervisor for teleoperated surgical and assistive robot arms, built on QNX 8.0.**
 
-> Status: in development for the QNX Global Hackathon (Robotics & Medical). Not a medical device. Research and education only.
+> Status: in development for the QNX Global Hackathon (Robotics & Medical): host build and tests pass, first QNX target run pending (see [Status](#status)). Not a medical device. Research and education only.
 
 ## The problem
 
@@ -53,21 +53,52 @@ Safety state machine: `RUN -> DEGRADED -> HOLD -> SAFE_STOP -> ESTOP` (latched; 
 | `src/teleop` | Operator input: scripted trajectories, replay, or UDP from the host |
 | `src/faultinj` | Fault injection: latency, packet loss, CPU hog, process kill |
 | `src/resmgr` | `/dev/sentinel` resource manager (QNX only) |
-| `host/viz` | Host-side Python dashboard (arm view, state, latency histogram) |
-| `tests` | Host unit tests for the rules and state machine |
-| `bench` | Reaction-latency and loop-jitter benchmarks |
-| `qnx` | QNX build files and `mkqnximage` QEMU target notes |
+| `host/viz` | Host-side Python dashboard, stdlib only (arm view, state, latency histogram) |
+| `tests` | Unit tests (rules, state machine, IPC, arm, kinematics) and a multi-process integration test |
+| `bench` | Reaction-latency benchmark (`latbench`, `run-bench.sh`): p50/p99/max, histogram, CSV |
+| `qnx` | QEMU target notes (`mkqnximage`), `deploy.sh`, `run-target.sh` |
+| `scripts` | `demo-host.sh`: the whole system on Linux with a scripted fault sequence |
 | `docs/codelab` | Codelab: *Build a deadline-guaranteed safety watchdog on QNX 8.0* |
 
 ## Build
 
 ### Host (Linux, for simulation and tests)
 
+Needs `gcc`, GNU `make` and `python3` (stdlib only). Everything builds with
+`-std=c11 -Wall -Wextra -Werror`.
+
 ```sh
-make            # builds host binaries into build/host
-make test       # runs unit tests
-./scripts/demo-host.sh
+make                      # all binaries + tests into build/host/bin
+make test                 # unit tests, host integration test, dashboard self-test
+make bench                # reaction-latency benchmark (N=200 stalls), CSV in build/bench/
+./scripts/demo-host.sh    # whole system + scripted fault tour (dashboard on :8080)
 ```
+
+Running pieces by hand (each in its own terminal, or with `&`):
+
+```sh
+python3 host/viz/viz.py                     # dashboard: http://127.0.0.1:8080/
+build/host/bin/sentinel                     # telemetry -> 127.0.0.1:47000
+build/host/bin/armsim
+build/host/bin/teleop --path figure8        # or --path approach, or --udp 47010
+build/host/bin/sentinel-dev                 # /dev/sentinel stand-in (see below)
+build/host/bin/faultinj stall 300           # also: latency, drop, runaway, freeze, hog, kill
+build/host/bin/sentinelctl status           # also: estop | reset | hold | wait STATE MS
+```
+
+On the host, `sentinel-dev` mimics the QNX resource manager with a status file and a FIFO
+under `/tmp/sentinel-rt-main/dev/`: `cat .../sentinel`, `echo reset > .../sentinel.ctl`.
+Without root there is no `SCHED_FIFO`; the programs say so and carry on.
+
+| Binary | Role |
+| --- | --- |
+| `sentinel` | supervisor: rules, state machine, deadline timers, arm commands, UDP telemetry |
+| `armsim` | 1 kHz 3-DOF arm (PD control, joint limits, brake), heartbeats + joint state |
+| `teleop` | 200 Hz operator input: scripted figure-8 / vessel approach, or UDP |
+| `faultinj` | teleop stall / latency / drop, arm runaway / freeze, CPU hog, process kill |
+| `sentinel-dev` | `/dev/sentinel` resource manager (QNX) or file+FIFO shim (Linux) |
+| `sentinelctl` | status and operator commands over the sentinel's channel |
+| `latbench` | reaction-latency benchmark driver (`bench/run-bench.sh`) |
 
 ### QNX 8.0 target (QEMU x86_64)
 
@@ -75,13 +106,36 @@ Requires QNX SDP 8.0 (free non-commercial licence via QNX Everywhere), installed
 
 ```sh
 source ~/qnx800/qnxsdp-env.sh
-make TARGET=qnx            # cross-compiles with qcc -Vgcc_ntox86_64
-# see qnx/README.md to build and boot the QEMU image and deploy
+make TARGET=qnx            # cross-compiles with qcc -Vgcc_ntox86_64 into build/qnx
+qnx/deploy.sh <target-ip>  # scp to the target; see qnx/README.md for mkqnximage steps
 ```
 
 - QNX version: QNX SDP 8.0 (QNX OS 8.0)
 - Target: QEMU x86_64 image built with `mkqnximage --type=qemu --arch=x86_64`
 - Toolchain: `qcc` (GCC 12.2 based), `-Vgcc_ntox86_64`
+
+## Status
+
+As of 2026-12-03 (branch `core-v0`):
+
+- **Working on the Linux host, covered by `make test` and CI:** the rule engine and state
+  machine (23 unit tests: every escalation edge, latching, hysteresis, reset/grace, no-fly
+  zone); the IPC shim (send/receive/reply, pulses, timeouts, timer pulses); arm dynamics and
+  kinematics; and an integration test that runs the real processes. In that test a teleop
+  stall is detected at the 50 ms deadline and the arm acknowledges HOLD within tens of µs,
+  and a killed controller is detected at its 150 ms deadline (SAFE_STOP, latched until reset).
+- **`scripts/demo-host.sh`** runs nine fault scenarios end to end: stall, slow link, lossy
+  link, CPU hog, controller runaway, controller hang, controller crash, no-fly zone and
+  operator E-stop. Each one is checked.
+- **Host baseline from `latbench`** (non-RT Linux, no `SCHED_FIFO`): detect → arm-ack
+  latency p50 ≈ 20–30 µs, with a long tail into the milliseconds. A few commands miss the
+  2 ms ack timeout. This is the tail the QNX numbers are meant to beat.
+- **Not yet built or run on QNX.** The QNX code paths (`src/common/sipc_qnx.c`,
+  `src/resmgr/resmgr_qnx.c`) are written against the QNX 8.0 docs and pass a syntax-only
+  check against stub headers, but have never seen `qcc` or a target. Known risks are listed
+  in [qnx/README.md](qnx/README.md).
+- Next: first `qcc` build and QEMU run, then benchmarks on QNX under `hogs`, the codelab,
+  and the video.
 
 ## Licence
 
