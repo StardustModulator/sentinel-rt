@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 400" width="960" height="400" font-family="Geist, Helvetica, Arial, sans-serif">
+  <title>Priority inversion, and how QNX message passing avoids it</title>
+  <rect width="960" height="400" fill="#1F1F1F"/>
+  <!-- upper panel: inversion -->
+  <text x="40" y="34" fill="#FF8FB3" font-size="16">without inheritance: the server runs at its own low priority</text>
+  <g font-size="13" fill="#A1A1A1" text-anchor="end">
+    <text x="170" y="72">client (60)</text><text x="170" y="112">hog (55)</text><text x="170" y="152">server (base 20)</text>
+  </g>
+  <g stroke="#393939" stroke-width="1"><line x1="180" y1="66" x2="920" y2="66"/><line x1="180" y1="106" x2="920" y2="106"/><line x1="180" y1="146" x2="920" y2="146"/></g>
+  <rect x="180" y="56" width="80" height="20" fill="#909CE6"/>
+  <text x="266" y="50" fill="#A1A1A1" font-size="12">sends request</text>
+  <rect x="260" y="56" width="560" height="20" fill="#FF8FB3" opacity="0.35"/>
+  <text x="540" y="71" fill="#EFEFEF" font-size="13" text-anchor="middle">blocked: waiting for the reply</text>
+  <rect x="260" y="136" width="60" height="20" fill="#A4B5A2"/>
+  <rect x="320" y="96" width="440" height="20" fill="#EC9F8C"/>
+  <text x="540" y="111" fill="#1F1F1F" font-size="13" text-anchor="middle">hog preempts the server</text>
+  <rect x="760" y="136" width="60" height="20" fill="#A4B5A2"/>
+  <rect x="820" y="56" width="100" height="20" fill="#909CE6"/>
+  <!-- lower panel: QNX -->
+  <text x="40" y="214" fill="#A4B5A2" font-size="16">QNX: the receiving thread runs at the sender's priority until it replies</text>
+  <g font-size="13" fill="#A1A1A1" text-anchor="end">
+    <text x="170" y="252">client (60)</text><text x="170" y="292">hog (55)</text><text x="170" y="332">server (→ 60)</text>
+  </g>
+  <g stroke="#393939" stroke-width="1"><line x1="180" y1="246" x2="920" y2="246"/><line x1="180" y1="286" x2="920" y2="286"/><line x1="180" y1="326" x2="920" y2="326"/></g>
+  <rect x="180" y="236" width="80" height="20" fill="#909CE6"/>
+  <rect x="260" y="236" width="120" height="20" fill="#909CE6" opacity="0.25"/>
+  <rect x="260" y="316" width="120" height="20" fill="#A4B5A2"/>
+  <text x="320" y="352" fill="#A4B5A2" font-size="13" text-anchor="middle">inherits 60</text>
+  <rect x="380" y="236" width="100" height="20" fill="#909CE6"/>
+  <rect x="480" y="276" width="440" height="20" fill="#EC9F8C"/>
+  <text x="700" y="291" fill="#1F1F1F" font-size="13" text-anchor="middle">hog runs only when the client is done</text>
+  <text x="480" y="386" fill="#A1A1A1" font-size="13" text-anchor="middle">pulses carry a priority too: armsim's IPC thread (base 20) handles the sentinel's command pulses at 60</text>
+</svg>

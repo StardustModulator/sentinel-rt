@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 380" width="960" height="380" font-family="Geist, Helvetica, Arial, sans-serif">
+  <title>A stop command that can block versus one that cannot</title>
+  <rect width="960" height="380" fill="#1F1F1F"/>
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0,0 L10,5 L0,10 z" fill="#A1A1A1"/>
+    </marker>
+    <marker id="g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0,0 L10,5 L0,10 z" fill="#909CE6"/>
+    </marker>
+  </defs>
+  <line x1="480" y1="20" x2="480" y2="360" stroke="#393939" stroke-width="2"/>
+  <!-- left -->
+  <text x="240" y="40" fill="#FF8FB3" font-size="17" text-anchor="middle">rejected: MsgSend to the controller</text>
+  <rect x="40" y="80" width="140" height="56" rx="8" fill="#393939"/>
+  <text x="110" y="114" fill="#EFEFEF" font-size="16" text-anchor="middle">sentinel</text>
+  <rect x="300" y="80" width="140" height="56" rx="8" fill="#393939" stroke="#FF8FB3" stroke-width="2"/>
+  <text x="370" y="106" fill="#EFEFEF" font-size="16" text-anchor="middle">armsim</text>
+  <text x="370" y="126" fill="#FF8FB3" font-size="13" text-anchor="middle">wedged</text>
+  <line x1="180" y1="108" x2="296" y2="108" stroke="#A1A1A1" stroke-width="2" marker-end="url(#a)"/>
+  <text x="238" y="98" fill="#A1A1A1" font-size="13" text-anchor="middle" font-family="Geist Mono, monospace">MsgSend</text>
+  <text x="110" y="170" fill="#FF8FB3" font-size="15" text-anchor="middle">REPLY-blocked</text>
+  <text x="110" y="190" fill="#FF8FB3" font-size="15" text-anchor="middle">(forever)</text>
+  <text x="240" y="240" fill="#A1A1A1" font-size="13" text-anchor="middle">on a name_attach() channel (_NTO_CHF_UNBLOCK),</text>
+  <text x="240" y="260" fill="#A1A1A1" font-size="13" text-anchor="middle">TimerTimeout() cannot free a REPLY-blocked client</text>
+  <text x="240" y="280" fill="#A1A1A1" font-size="13" text-anchor="middle">until the server answers the unblock pulse.</text>
+  <text x="240" y="320" fill="#EFEFEF" font-size="15" text-anchor="middle">the supervisor freezes with the thing it supervises</text>
+  <!-- right -->
+  <text x="720" y="40" fill="#A4B5A2" font-size="17" text-anchor="middle">used: pulses down, acks up, a deadline</text>
+  <rect x="520" y="80" width="140" height="56" rx="8" fill="#393939"/>
+  <text x="590" y="114" fill="#EFEFEF" font-size="16" text-anchor="middle">sentinel</text>
+  <rect x="780" y="80" width="140" height="56" rx="8" fill="#393939" stroke="#FF8FB3" stroke-width="2"/>
+  <text x="850" y="106" fill="#EFEFEF" font-size="16" text-anchor="middle">armsim</text>
+  <text x="850" y="126" fill="#FF8FB3" font-size="13" text-anchor="middle">wedged</text>
+  <line x1="660" y1="98" x2="776" y2="98" stroke="#909CE6" stroke-width="2" marker-end="url(#g)"/>
+  <text x="718" y="88" fill="#909CE6" font-size="13" text-anchor="middle" font-family="Geist Mono, monospace">ARM_CMD pulse</text>
+  <line x1="776" y1="122" x2="664" y2="122" stroke="#6D6D6D" stroke-width="2" stroke-dasharray="5 5" marker-end="url(#a)"/>
+  <text x="718" y="146" fill="#6D6D6D" font-size="13" text-anchor="middle" font-family="Geist Mono, monospace">ARM_ACK (never comes)</text>
+  <circle cx="590" cy="205" r="30" fill="none" stroke="#EC9F8C" stroke-width="3"/>
+  <line x1="590" y1="205" x2="590" y2="183" stroke="#EC9F8C" stroke-width="3"/>
+  <line x1="590" y1="205" x2="606" y2="213" stroke="#EC9F8C" stroke-width="3"/>
+  <text x="640" y="200" fill="#EFEFEF" font-size="14">ack deadline</text>
+  <text x="640" y="218" fill="#A1A1A1" font-size="13">(timer pulse, 10 ms on QNX)</text>
+  <rect x="540" y="255" width="360" height="44" rx="8" fill="none" stroke="#FF8FB3" stroke-width="2"/>
+  <text x="720" y="283" fill="#FF8FB3" font-size="15" text-anchor="middle">ESTOP · brake line · SIGKILL armsim</text>
+  <text x="720" y="320" fill="#EFEFEF" font-size="15" text-anchor="middle">the supervisor never waited on anyone</text>
+</svg>
