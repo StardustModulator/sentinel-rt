@@ -146,6 +146,19 @@ function renderEvidence(st) {
   prevDeadlines = ipc.deadline_pulses;
 }
 
+/* Fault marks inside a scenario (or with no scenario framework at all) are
+ * injected faults. After a scenario's end mark and before the next start
+ * they are the runner's housekeeping (older recordings mark its teardown
+ * kills): listed in the event log as such, not narrated or flagged. */
+function tagFaults(marks) {
+  let inScn = true;
+  for (const m of marks) {
+    if (m.kind === "scenario") inScn = !!m.text;
+    else if (m.kind === "fault") m.inScn = inScn;
+  }
+  return marks;
+}
+
 /* ---------------- narration (scenario marks) ---------------- */
 let prevCap = null, prevFaultId = null;
 function renderNarr(snap) {
@@ -160,7 +173,8 @@ function renderNarr(snap) {
     $("narr-title").textContent = scn.title || scn.id;
     cap = scn.caption || "";
   } else {
-    $("narr-id").textContent = st ? "live" : "—";
+    const ran = (snap.marks || []).some((m) => m.kind === "scenario");
+    $("narr-id").textContent = !st ? "—" : ran ? "between scenarios" : "no scenario";
     $("narr-title").textContent = "No scenario running";
     cap = st ? "Supervising. Captions appear here while scenarios/run.sh drives the system." : "Waiting for telemetry.";
   }
@@ -170,13 +184,15 @@ function renderNarr(snap) {
     if (prevCap != null) restart(capEl, "enter");
     prevCap = cap;
   }
-  // the latest fault injection of this scenario (or of the last 10 s when none runs)
+  // the latest fault injection of this scenario; with no scenario framework in
+  // use at all (faultinj by hand), the latest one of the last 10 s
   const marks = snap.marks || [];
+  const manual = !marks.some((m) => m.kind === "scenario");
   let fault = null;
   for (let i = marks.length - 1; i >= 0; i--) {
     const m = marks[i];
-    if (m.kind !== "fault") continue;
-    if (st && (scn ? m.t >= scn.t0 - 0.05 : st.t - m.t < 10)) fault = m;
+    if (m.kind !== "fault" || !m.inScn) continue;
+    if (st && (scn ? m.t >= scn.t0 - 0.05 : manual && st.t - m.t < 10)) fault = m;
     break;
   }
   const box = $("narr-fault");
@@ -416,7 +432,7 @@ function renderTimeline(snap) {
     return n >= lab.length ? lab : n >= 4 ? lab.slice(0, n - 1) + "…" : "";
   };
   const scn = marks.filter((m) => m.kind === "scenario" && m.text);
-  const flt = marks.filter((m) => m.kind === "fault");
+  const flt = marks.filter((m) => m.kind === "fault" && m.inScn);
   scn.forEach((m, i) => {
     const xm = x(m.t), next = i + 1 < scn.length ? x(scn[i + 1].t) : Wt;
     el("line", { x1: xm, y1: 2, x2: xm, y2: y1, class: "tl-scn" }, svg);
@@ -564,6 +580,7 @@ function renderEvents(evs, marks, now) {
   tb.innerHTML = rows.map(({ t, e, m }) => {
     const age = now != null ? Math.max(0, now - t) : null;
     const ageTd = `<td class="num">${age == null ? "-" : "−" + fmtDur(age)}</td>`;
+    if (m && !m.inScn) return `<tr class="house"><td></td>${ageTd}<td>faultinj (no scenario)</td><td colspan="3">${esc(m.text)}</td></tr>`;
     if (m) return `<tr class="fault"><td class="fx"></td>${ageTd}<td>fault injected</td><td colspan="3">${esc(m.text)}</td></tr>`;
     const val = e.value != null && e.unit ? `${(+e.value).toPrecision(3)} ${e.unit}` : "";
     // ack latency when the arm acknowledged, otherwise why not (timeout, unreachable, ...)
@@ -580,6 +597,7 @@ async function tick() {
   try {
     const r = await fetch("/api/state", { cache: "no-store" });
     const snap = await r.json();
+    tagFaults(snap.marks || []);
     const st = snap.state;
     renderMode(snap);
     const replay = document.documentElement.dataset.mode === "replay";

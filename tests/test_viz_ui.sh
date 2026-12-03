@@ -94,6 +94,14 @@ has "hold state shown" 'id="hero-state"[^>]*>Hold<'
 has "bound verdict pass" 'data-v="pass"'
 has "timeline fault flags" 'class="tl-fault-flag"'
 
+# 3) after the last scenario: no fault narrated; the runner's teardown kills
+#    are listed as housekeeping, not as injected faults
+dom host/viz/samples/host-scenarios-strict.jsonl.gz 44.1 "kiosk=1"
+has "between scenarios" 'id="narr-id"[^>]*>between scenarios<'
+has "fault box hidden" 'id="narr-fault"[^>]*hidden'
+has "teardown listed as housekeeping" 'faultinj \(no scenario\)'
+hasnt "teardown not called a fault" 'fault injected</td><td colspan="3">kill sentinel'
+
 if [ "$FAILS" = 0 ]; then echo "test_viz_ui: $CHECKS checks, 0 failures"; exit 0; fi
 echo "test_viz_ui: $CHECKS checks, $FAILS failures"
 exit 1

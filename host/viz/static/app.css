@@ -373,6 +373,7 @@ svg text { font-family: var(--font-mono); fill: var(--color-text-subtle); font-s
 #events tr.fresh td { background: color-mix(in srgb, var(--color-accent) 10%, transparent); }
 #events tr.fault td { color: var(--color-text); background: color-mix(in srgb, var(--fault) 12%, transparent); }
 #events tr.fault td.fx::before { content: "⚡ "; }
+#events tr.house td { color: var(--color-text-muted); }
 
 /* ---- overlay / footer ---- */
 .overlay {

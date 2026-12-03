@@ -53,7 +53,7 @@ Safety state machine: `RUN -> DEGRADED -> HOLD -> SAFE_STOP -> ESTOP` (latched; 
 | `src/teleop` | Operator input: scripted trajectories, replay, or UDP from the host |
 | `src/faultinj` | Fault injection: latency, packet loss, CPU hog, process kill |
 | `src/resmgr` | `/dev/sentinel` resource manager (QNX only) |
-| `host/viz` | Host-side Python dashboard, stdlib only (arm view, state, latency histogram) |
+| `host/viz` | Host-side Python dashboard, stdlib only: state, arm view, deadlines, latency vs bound, scenario captions; live, record and replay |
 | `tests` | Unit tests (rules, state machine, IPC, arm, kinematics) and a multi-process integration test |
 | `bench` | Reaction-latency benchmark (`latbench`, `run-bench.sh`): p50/p99/max, histogram, CSV |
 | `qnx` | QEMU target notes (`mkqnximage`), `deploy.sh`, `run-target.sh` |
@@ -69,7 +69,7 @@ Needs `gcc`, GNU `make` and `python3` (stdlib only). Everything builds with
 
 ```sh
 make                      # all binaries + tests into build/host/bin
-make test                 # unit tests, host integration test, dashboard self-test
+make test                 # unit tests, host integration test, dashboard tests
 make bench                # reaction-latency benchmark (N=200 stalls), CSV in build/bench/
 ./scripts/demo-host.sh    # whole system + scripted fault tour (dashboard on :8080)
 ```
@@ -113,6 +113,55 @@ qnx/deploy.sh <target-ip>  # scp to the target; see qnx/README.md for mkqnximage
 - QNX version: QNX SDP 8.0 (QNX OS 8.0)
 - Target: QEMU x86_64 image built with `mkqnximage --type=qemu --arch=x86_64`
 - Toolchain: `qcc` (GCC 12.2 based), `-Vgcc_ntox86_64`
+
+## Dashboard
+
+![Dashboard during the no-fly breach scenario: HOLD at the vessel margin](docs/media/dashboard.png)
+
+*A replay of a real host run (labelled SIMULATED REPLAY), 1920x1080.*
+
+`host/viz/viz.py` (Python standard library only, no CDN; fonts self-hosted) reads the
+sentinel's UDP telemetry and serves one screen:
+
+- **Platform strip**: what the sentinel reports about itself, never assumed. On this
+  machine it says `host: Linux shim` and labels the QNX mechanisms *shim-emulated*; on a
+  QNX target it would say `QNX <release> native`. Live counters show messages, heartbeat
+  pulses, `SIGEV_PULSE` timer pulses, deadline expiries, the ack deadline and acks, and
+  whether `/dev/sentinel` is in use.
+- **Narration** from the scenario runner's marks: scenario, a plain-words caption of the
+  current step, and the latest injected fault.
+- **Safety state**, arm top/side views with the vessel and its hold/warn margins (and, on
+  HOLD/STOP, a ghost of the pose when the command was sent and how far the tip moved
+  since), deadline gauges, a **state timeline** with scenario starts and fault flags, the
+  **reaction-latency histogram** with the active profile's bound (pass/fail), the command
+  path and the event log.
+
+| | | |
+| --- | --- | --- |
+| ![RUN](docs/media/state-run.png) RUN | ![DEGRADED](docs/media/state-degraded.png) DEGRADED | ![HOLD](docs/media/state-hold.png) HOLD |
+| ![SAFE_STOP](docs/media/state-safe_stop.png) SAFE_STOP | ![ESTOP](docs/media/state-estop.png) ESTOP | ![1280x720](docs/media/dashboard-720p.png) 1280x720 (kiosk) |
+
+```sh
+python3 host/viz/viz.py                                  # live: UDP :47000 -> http://127.0.0.1:8080/
+python3 host/viz/viz.py --record run.jsonl               # live, and keep every telemetry line
+python3 host/viz/viz.py --demo-replay host/viz/samples/host-scenarios-strict.jsonl.gz
+python3 host/viz/viz.py --demo-replay FILE --replay-at 35.3   # hold one frame (screenshots)
+python3 host/viz/viz.py --replay-list FILE               # scenario/step/fault marks with offsets
+./scripts/screenshots.sh                                 # regenerate docs/media/ (headless Chrome)
+```
+
+- **Replay** plays recorded telemetry at its recorded pace (looping). The page is always
+  labelled **SIMULATED REPLAY** with the file name: the server sets the flag in the HTML,
+  so it shows before any script runs, and replay mode opens no UDP port, so recorded and
+  live data can't mix. The sample in `host/viz/samples/` is a real Linux-host run of all
+  11 scenarios (strict profile, 11/11 PASS); it is not QNX data.
+- **`?kiosk=1`** is the recording layout: no theme button, footer or hover tips, no
+  cursor, and the type scales with the window, so 1280x720 is the 1920x1080 composition.
+  `?theme=light` switches theme. Motion (state flash, caption and fault entrances) is off
+  under `prefers-reduced-motion`.
+- Tests: `viz.py --selftest` (server, replay parsing and pacing, page flags, fonts, the
+  sample) and `tests/test_viz_ui.sh` (the rendered page in headless Chrome: the platform
+  label follows the telemetry; skipped without Chrome). Both run in `make test` and CI.
 
 ## Status
 
