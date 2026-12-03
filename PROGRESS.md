@@ -93,3 +93,25 @@ No Devpost/QNX registration or submission by agents. No money. No secrets. Don't
 - Claude pid 1939809 (timeout wrapper 1939808), prompt /workspace/projects/qnx-sentinel-rt-prompt4.md, log /workspace/projects/qnx-sentinel-rt-claude4.log (empty until it ends; watch `git log polish3-ui`).
 - Two accidental duplicate launches (pids 1941054, 1942656) were stopped by recorded PID; only 1939809 runs. Cap 2 h (about 9:55 PM IST).
 - Prompt rules: kill by recorded PID only (no pkill -f / pgrep -f / xargs kill on patterns); on a usage-limit message commit green, write PARTIAL here, stop.
+
+## Dec 3, 9:15 PM IST: UI polish (pass 2, UI half) done on polish3-ui (not pushed)
+- Commits: 8b100bd (legibility, evidence strip, narration, bound line, motion), fe74f76 (replay/record, kiosk, sample,
+  screenshots, tests), 4eba4bf (teardown kills not narrated as faults, README Dashboard section).
+- Dashboard: 24-col one-screen layout at 1920x1080, nothing under 13 px, hero state 84 px, tabular Geist Mono numerals.
+  Platform strip comes only from telemetry ("host: Linux shim" + "shim-emulated" here; "QNX <release> native" only if the
+  sentinel reports qnx-native). Narration from marks (scenario, caption, latest fault); timeline lanes for scenario starts
+  and fault flags; latency histogram with the profile bound (pass/fail) + verdict; ghost pose at the stop command and
+  distance moved since (dropped when the controller restarts: its home pose isn't motion); reduced-motion respected.
+- viz.py: --demo-replay FILE[.gz] (paced, loops, --replay-speed, --replay-at to hold a frame, --replay-list), no UDP in replay,
+  SIMULATED REPLAY flag set server-side in the HTML; --record FILE; ?kiosk=1 (server-side; type scales with the window).
+- Sample: host/viz/samples/host-scenarios-strict.jsonl.gz, real Linux-host run, 11/11 PASS, 177 KB (README there).
+- scenarios/run.sh: teardown/recovery faultinj calls now pass --no-mark (only behaviour change outside host/viz).
+- Screenshots (scripts/screenshots.sh, deterministic): docs/media/dashboard.png, dashboard-720p.png, dashboard-light.png,
+  state-{run,degraded,hold,safe_stop,estop}.png. Reviewed by eye; fixed clipping, strip overflow, label collisions.
+- Tests: viz selftest extended (marks, ghost, bound, replay parsing/pacing/freeze, page flags, sample); new
+  tests/test_viz_ui.sh (headless Chrome DOM, 23 checks, skips without Chrome); both in `make test` and CI (new CI step).
+- Verified: make clean && make && make test green (-Werror); strict demo 11/11 (twice), ci demo 11/11, make qnx-check OK;
+  live mode checked against a real run. One earlier strict demo run had 2 FAILs during a 7.2 s host stall
+  (supervisor_loop_gap_max_ms 7185, load avg 6 from another session's pytest, 167 MB free RAM); re-run 11/11.
+- Notes: headless Chrome hangs here with --user-data-dir (scripts avoid it). CI has not run on this branch yet (not pushed).
+- Next: push polish3-ui, check CI (new Chrome step on ubuntu-latest), merge; re-shoot on QNX once a target run exists.
