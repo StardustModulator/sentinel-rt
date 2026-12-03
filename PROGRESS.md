@@ -70,3 +70,8 @@ No Devpost/QNX registration or submission by agents. No money. No secrets. Don't
   on a quiet box, CI run 47100096426 green. main = day2 = 2601cc4.
 - Pending after the limit resets (>= 7:10 PM IST) and only if Benchtop Lab isn't starved: dashboard polish pass 2 (video-ready)
   as ONE session. Check session #2's final summary for anything unfinished before relaunching.
+
+## Dec 3, 7:35 PM IST: polish pass 2 started
+- Claude limit reset; main = d618f0d (PROGRESS merged). Session #3 on branch `polish2` (from day2): video-ready dashboard.
+- Prompt: /workspace/projects/qnx-sentinel-rt-prompt3.md ; log: /workspace/projects/qnx-sentinel-rt-claude3.log ; claude pid 1918906; cap 2 h.
+- Prompt says: on any usage-limit message, commit what's green, write a PARTIAL section here, and stop.
