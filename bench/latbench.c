@@ -245,8 +245,12 @@ int main(int argc, char **argv)
     fprintf(stderr, "\n");
     sipc_disconnect(sen);
 
-    printf("\nSentinel-RT reaction latency  [%s]  %d stalls, %d missed, %d resets\n", label, iter,
-           misses, resets);
+    int unacked = 0;
+    for (int i = 0; i < nS; i++)
+        unacked += !S[i].ack;
+    printf("\nSentinel-RT reaction latency  [%s]  %d stalls, %d missed, %d resets, "
+           "%d commands not acked within the sentinel's timeout (excluded below)\n",
+           label, iter, misses, resets, unacked);
     printf("  %-34s %6s %10s %10s %10s %10s\n", "metric (us)", "n", "p50", "p99", "max", "mean");
     stats("HOLD: detect -> arm ack", "HOLD", 0, stdout);
     stats("DEGRADED: detect -> arm ack", "DEGRADED", 0, stdout);

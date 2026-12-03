@@ -1,0 +1,22 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  host:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build (gcc, -Werror)
+        run: make -j"$(nproc)"
+      - name: Test (unit, integration, dashboard self-test)
+        run: make test
+      - name: Demo script
+        run: VIZ=0 PAUSE=0 ./scripts/demo-host.sh
+      - name: Script syntax
+        run: |
+          for f in scripts/demo-host.sh qnx/deploy.sh; do bash -n "$f"; done
+          for f in bench/run-bench.sh qnx/run-target.sh; do sh -n "$f"; done
