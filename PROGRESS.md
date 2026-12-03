@@ -40,3 +40,10 @@ No Devpost/QNX registration or submission by agents. No money. No secrets. Don't
   scenario 6 ("controller hang") now escalates to ESTOP instead of the old expected SAFE_STOP: demo 0/5 locally until the
   scenario expectations are updated (Claude is mid-way on that). day2 NOT pushed yet.
 - Items 2 (dashboard), 3 (QNX API review), 5 (scenarios + codelab outline): pending in this session.
+
+## Dec 3, 4:50 PM IST: checkpoint
+- 4ffe026: scenarios/ (11 scripted fault scenarios, run.sh with sequence assertions, strict|ci timing profiles); demo-host.sh
+  is built on it. Strict profile is the default.
+- Verified locally from a clean clone: make test all green; demo (strict) 3/3. CI on day2 (run 47093968338): SUCCESS, even with
+  the demo still in the strict profile. Item 1 done. day2 pushed (not merged yet).
+- Session #2 now on item 3 (QNX API review: sipc_qnx.c, resmgr_qnx.c, Makefile). Item 2 (dashboard) still to do.
