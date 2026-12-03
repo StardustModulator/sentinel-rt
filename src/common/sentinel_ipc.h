@@ -102,6 +102,12 @@ int sipc_timer_create(sipc_chan_t *ch, int code, int value, sipc_timer_t **out);
 int sipc_timer_arm_abs(sipc_timer_t *t, int64_t abs_ns, int64_t interval_ns);
 void sipc_timer_destroy(sipc_timer_t *t);
 
+/* Which implementation this binary was built with: "qnx-native" (MsgSend /
+ * MsgReceive / MsgSendPulse, SIGEV_PULSE timers) or "linux-shim" (the same
+ * semantics emulated over AF_UNIX sockets and timerfds). Reported in the
+ * telemetry so the dashboard never has to guess the platform. */
+const char *sipc_impl(void);
+
 /* Full scoped name for diagnostics. */
 void sipc_scoped_name(const char *name, char *buf, size_t len);
 

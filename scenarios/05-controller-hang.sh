@@ -1,4 +1,5 @@
 # TITLE: Controller hang: armsim's 1 kHz loop freezes for 400 ms
+# CAPTION: The arm controller's 1 kHz loop freezes: the slow-down is never acknowledged, so the sentinel E-stops and kills it.
 # EXPECT: DEGRADED:ctrl_heartbeat@CTRL_WARN (command not applied) -> ESTOP:arm_no_ack (brake line,
 # EXPECT: armsim killed) ; restart armsim ; reset -> HOLD:operator -> RUN
 # BOUND: ESTOP within ctrl_warn + ack timeout (host 20 + 20 ms, QNX 5 + 10 ms) + tolerance

@@ -1,4 +1,5 @@
 # TITLE: Lossy link: 60 % of teleop cycles dropped for 2 s
+# CAPTION: 60 % of operator commands are lost: short slow-downs and holds come and go; nothing latches.
 # EXPECT: DEGRADED:teleop_stale / short HOLDs come and go -> RUN; never SAFE_STOP or ESTOP
 # BOUND: no latched state; RUN within 5 s of the start
 scenario() {

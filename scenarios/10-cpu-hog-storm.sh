@@ -1,4 +1,5 @@
 # TITLE: CPU hog storm at high priority (SCHED_FIFO 55: above armsim, below the sentinel)
+# CAPTION: CPU hog threads flood the machine: the supervisor must stay on time.
 # EXPECT: with RT priorities (QNX, root): the starved controller misses its deadline ->
 # EXPECT: ESTOP (arm_no_ack or ctrl_heartbeat path) while the sentinel stays on time ; recover.
 # EXPECT: without RT (non-root Linux): no latched state; transient heartbeat DEGRADED/HOLD only
@@ -11,7 +12,7 @@ scenario() {
         operator reset
         expect "HOLD:operator RUN" 3000 --noise teleop_stale,ctrl_heartbeat
     else
-        note "no SCHED_FIFO here: $NCPU busy threads at normal priority for 1.5 s"
+        step "No SCHED_FIFO on this host: $NCPU busy threads at normal priority for 1.5 s."
         "$BIN/faultinj" hog --threads "$NCPU" --prio 55 --for 1500 >/dev/null 2>&1 &
         _hog=$!
         expect "" 0 --quiet-for 1700 --noise teleop_stale,ctrl_heartbeat

@@ -54,13 +54,23 @@ enum srt_msg_type {
     SRT_MSG_CTRL,         /* ctl/resmgr -> sentinel */
     SRT_MSG_STATUS,       /* ctl/resmgr -> sentinel */
     SRT_MSG_EVENTS,       /* sentinelctl -> sentinel: recent transition events */
+    SRT_MSG_NOTE,         /* run.sh / faultinj -> sentinel: scenario + fault markers */
 };
 
 typedef struct {
     uint16_t type;
-    uint16_t subtype;
+    uint16_t subtype; /* SRT_MSG_STATUS / SRT_MSG_CTRL: srt_client_kind_t of the sender */
     uint32_t pad;
 } srt_hdr_t;
+
+/* Who sends a STATUS / CTRL request (srt_hdr_t.subtype). Informational only: the
+ * sentinel reports in its telemetry when it last heard from a /dev/sentinel
+ * front end. 0 for every other client, so older clients are unaffected. */
+typedef enum {
+    SRT_CLIENT_ANY = 0,
+    SRT_CLIENT_DEV_SHIM = 1,   /* Linux stand-in for /dev/sentinel (file + FIFO) */
+    SRT_CLIENT_DEV_RESMGR = 2, /* QNX resource manager at /dev/sentinel */
+} srt_client_kind_t;
 
 /* Arm operating modes, commanded by the sentinel. */
 typedef enum {
@@ -191,8 +201,29 @@ typedef struct {
     srt_event_rec_t ev[SRT_EVENTS_MAX];
 } srt_events_reply_t;
 
+/* Annotations for the dashboard and the video: which scenario runs, a one-line
+ * caption, and "a fault was injected now". Purely informational: the sentinel
+ * stamps them with its own clock and forwards them in its telemetry; they never
+ * reach the rules or the state machine. */
+typedef enum {
+    SRT_NOTE_SCENARIO = 1, /* id/title/text(caption)/profile/bound_us; id "" ends it */
+    SRT_NOTE_STEP = 2,     /* text: new caption for the running scenario */
+    SRT_NOTE_FAULT = 3,    /* text: what was injected (faultinj's arguments) */
+} srt_note_kind_t;
+
+typedef struct {
+    srt_hdr_t hdr;
+    int32_t kind;     /* srt_note_kind_t */
+    int32_t bound_us; /* SCENARIO: the profile's reaction-latency bound, 0 = none */
+    char id[40];
+    char profile[16];
+    char title[96];
+    char text[240];
+} srt_note_msg_t;
+
 /* Largest message any Sentinel-RT channel receives. */
 #define SRT_MAX_MSG 512
+_Static_assert(sizeof(srt_note_msg_t) <= SRT_MAX_MSG, "note message too large");
 
 const char *srt_arm_mode_name(int mode);
 

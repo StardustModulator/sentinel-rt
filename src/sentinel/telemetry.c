@@ -8,11 +8,13 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/socket.h>
+#include <sys/utsname.h>
 #include <unistd.h>
 
 #include "srt_util.h"
 
 #define TEL_RING 256
+#define TEL_MARKS 32
 #define TEL_LAT_KEEP 4096
 
 struct tel {
@@ -33,6 +35,8 @@ struct tel {
     bool snap_new;
     tel_event_t ring[TEL_RING];
     unsigned head, tail;
+    tel_mark_t marks[TEL_MARKS];
+    unsigned mhead, mtail;
 
     /* telemetry-thread private */
     double lat[TEL_LAT_KEEP];
@@ -48,6 +52,133 @@ static const char *ack_state_name(int a)
 {
     static const char *n[] = {"pending", "ok", "unreachable", "superseded", "timeout", "none"};
     return a >= 0 && a <= SRT_ACK_NONE ? n[a] : "?";
+}
+
+static void sanitize(char *dst, size_t n, const char *src)
+{
+    size_t i = 0;
+    for (; src && src[i] && i + 1 < n; i++) {
+        unsigned char c = (unsigned char)src[i];
+        dst[i] = (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') ||
+                         c == ' ' || c == '.' || c == '_' || c == '+' || c == '-'
+                     ? (char)c
+                     : '_';
+    }
+    if (n)
+        dst[i] = '\0';
+}
+
+void tel_platform_detect(tel_platform_t *p, const char *ipc, bool rt, int prio, int timers)
+{
+    memset(p, 0, sizeof *p);
+    struct utsname u;
+    if (uname(&u) == 0) {
+        sanitize(p->os, sizeof p->os, u.sysname);
+        sanitize(p->release, sizeof p->release, u.release);
+        sanitize(p->machine, sizeof p->machine, u.machine);
+    } else {
+        snprintf(p->os, sizeof p->os, "unknown");
+    }
+    sanitize(p->ipc, sizeof p->ipc, ipc ? ipc : "unknown");
+    p->rt = rt;
+    p->prio = rt ? prio : 0;
+    p->timers = timers;
+}
+
+int tel_json_str(char *dst, size_t n, const char *s)
+{
+    size_t o = 0;
+#define PUT(ch)                \
+    do {                       \
+        if (o + 1 < n)         \
+            dst[o] = (char)(ch); \
+        o++;                   \
+    } while (0)
+    PUT('"');
+    for (const unsigned char *c = (const unsigned char *)(s ? s : ""); *c; c++) {
+        if (*c == '"' || *c == '\\') {
+            PUT('\\');
+            PUT(*c);
+        } else if (*c < 0x20 || *c >= 0x7f) {
+            PUT('?'); /* control / non-ASCII: never break the JSON */
+        } else {
+            PUT(*c);
+        }
+    }
+    PUT('"');
+#undef PUT
+    if (n)
+        dst[o < n ? o : n - 1] = '\0';
+    return (int)o;
+}
+
+static const char *dev_kind_name(int k)
+{
+    return k == SRT_CLIENT_DEV_SHIM ? "shim" : k == SRT_CLIENT_DEV_RESMGR ? "resmgr" : "none";
+}
+
+static const char *note_kind_name(int k)
+{
+    return k == SRT_NOTE_SCENARIO ? "scenario" : k == SRT_NOTE_STEP ? "step"
+                                               : k == SRT_NOTE_FAULT ? "fault" : "note";
+}
+
+int tel_format_mark(const tel_mark_t *m, char *buf, size_t len)
+{
+    char text[3 * sizeof m->text];
+    tel_json_str(text, sizeof text, m->text);
+    return snprintf(buf, len, "{\"type\":\"mark\",\"id\":%u,\"t\":%.6f,\"kind\":\"%s\",\"text\":%s}\n",
+                    m->id, (double)m->t_ns / 1e9, note_kind_name(m->kind), text);
+}
+
+/* ,"scenario":{...}|null,"profile":{...}|null */
+static int fmt_notes(const tel_snapshot_t *s, char *buf, size_t len)
+{
+    char scn[1200] = "null", prof[96] = "null";
+    if (s->scn_active) {
+        char id[3 * sizeof s->scn_id], title[3 * sizeof s->scn_title],
+            cap[3 * sizeof s->scn_caption];
+        tel_json_str(id, sizeof id, s->scn_id);
+        tel_json_str(title, sizeof title, s->scn_title);
+        tel_json_str(cap, sizeof cap, s->scn_caption);
+        snprintf(scn, sizeof scn, "{\"id\":%s,\"title\":%s,\"caption\":%s,\"t0\":%.6f}", id,
+                 title, cap, (double)s->scn_t0_ns / 1e9);
+    }
+    if (s->profile[0]) {
+        char name[3 * sizeof s->profile];
+        tel_json_str(name, sizeof name, s->profile);
+        snprintf(prof, sizeof prof, "{\"name\":%s,\"ack_bound_us\":%d}", name, (int)s->bound_us);
+    }
+    return snprintf(buf, len, ",\"scenario\":%s,\"profile\":%s", scn, prof);
+}
+
+/* ,"platform":{...},"ipc":{...},"dev":{...} */
+static int fmt_evidence(const tel_snapshot_t *s, char *buf, size_t len)
+{
+    const tel_platform_t *p = s->platform;
+    char plat[400];
+    if (p) {
+        char os[80], rel[112], mach[80], ipc[48];
+        tel_json_str(os, sizeof os, p->os);
+        tel_json_str(rel, sizeof rel, p->release);
+        tel_json_str(mach, sizeof mach, p->machine);
+        tel_json_str(ipc, sizeof ipc, p->ipc);
+        snprintf(plat, sizeof plat,
+                 "{\"os\":%s,\"release\":%s,\"machine\":%s,\"ipc\":%s,\"sched\":\"%s\","
+                 "\"prio\":%d,\"timers\":%d}",
+                 os, rel, mach, ipc, p->rt ? "SCHED_FIFO" : "default", p->prio, p->timers);
+    } else {
+        snprintf(plat, sizeof plat, "null");
+    }
+    return snprintf(buf, len,
+                    ",\"platform\":%s,\"ipc\":{\"msgs\":%llu,\"pulses\":%llu,\"hb_pulses\":%llu,"
+                    "\"timer_pulses\":%llu,\"deadline_pulses\":%llu,\"ack_pulses\":%llu,"
+                    "\"cmd_pulses\":%llu},\"dev\":{\"kind\":\"%s\",\"age_ms\":%.1f}",
+                    plat, (unsigned long long)s->rx_msgs, (unsigned long long)s->rx_pulses,
+                    (unsigned long long)s->hb_pulses, (unsigned long long)s->timer_pulses,
+                    (unsigned long long)s->deadline_pulses, (unsigned long long)s->ack_pulses,
+                    (unsigned long long)s->cmd_pulses, dev_kind_name(s->dev_kind),
+                    s->dev_kind ? s->dev_age_ms : -1.0);
 }
 
 int tel_format_event(const tel_event_t *e, char *buf, size_t len)
@@ -86,7 +217,7 @@ int tel_format_state(const tel_snapshot_t *s, double p50, double p99, double mx,
     if (off < (int)sizeof rules)
         snprintf(rules + off, sizeof rules - (size_t)off, "}");
 
-    return snprintf(
+    int w = snprintf(
         buf, len,
         "{\"type\":\"state\",\"seq\":%llu,\"t\":%.6f,\"state\":\"%s\",\"demand\":\"%s\","
         "\"latched\":\"%s\",\"cause\":\"%s\",\"q\":%s,\"qd\":%s,\"base\":[0,0,0],"
@@ -98,7 +229,7 @@ int tel_format_state(const tel_snapshot_t *s, double p50, double p99, double mx,
         "\"thresholds\":{\"teleop_ms\":[%.1f,%.1f,%.1f],\"ctrl_ms\":[%.1f,%.1f],"
         "\"qd\":[%.3f,%.3f,%.3f],\"q_warn\":%.3f,\"q_estop\":%.3f},"
         "\"cmd\":{\"brake\":%s,\"outstanding\":%s,\"rtt_us\":%.1f,\"ack_timeout_ms\":%.1f,"
-        "\"keepalive_ms\":%.1f,\"escalations\":%u},\"loop_gap_max_ms\":%.2f}\n",
+        "\"keepalive_ms\":%.1f,\"escalations\":%u},\"loop_gap_max_ms\":%.2f",
         (unsigned long long)s->seq, (double)s->t_ns / 1e9, srt_state_name((srt_state_t)s->state),
         srt_state_name((srt_state_t)s->demand), srt_state_name((srt_state_t)s->latched),
         srt_rule_name((srt_rule_t)s->cause), q, qd, sh, el, tip,
@@ -110,12 +241,21 @@ int tel_format_state(const tel_snapshot_t *s, double p50, double p99, double mx,
         s->ctrl_th_ms[1], s->qd_th[0], s->qd_th[1], s->qd_th[2], s->q_warn_margin,
         s->q_estop_margin, s->brake ? "true" : "false", s->cmd_outstanding ? "true" : "false",
         s->cmd_rtt_us, s->ack_timeout_ms, s->keepalive_ms, s->escalations, s->loop_gap_max_ms);
+    if (w < 0)
+        return w;
+    size_t at = (size_t)w < len ? (size_t)w : (len ? len - 1 : 0);
+    w += fmt_evidence(s, buf + at, len - at);
+    at = (size_t)w < len ? (size_t)w : (len ? len - 1 : 0);
+    w += fmt_notes(s, buf + at, len - at);
+    at = (size_t)w < len ? (size_t)w : (len ? len - 1 : 0);
+    w += snprintf(buf + at, len - at, "}\n");
+    return w;
 }
 
 static void send_line(tel_t *t, const char *line, int n)
 {
-    if (n <= 0)
-        return;
+    if (n <= 0 || n >= TEL_LINE_MAX)
+        return; /* did not fit: drop it rather than send a cut-off line */
     for (int i = 0; i < t->ndst; i++)
         sendto(t->sock, line, (size_t)n, MSG_DONTWAIT, (struct sockaddr *)&t->dst[i], t->dstlen[i]);
 }
@@ -123,11 +263,12 @@ static void send_line(tel_t *t, const char *line, int n)
 static void *tel_thread(void *arg)
 {
     tel_t *t = arg;
-    char line[3072];
+    char line[TEL_LINE_MAX];
     tel_event_t ev[TEL_RING];
+    tel_mark_t mk[TEL_MARKS];
     for (;;) {
         pthread_mutex_lock(&t->mu);
-        if (!t->stop && t->head == t->tail) {
+        if (!t->stop && t->head == t->tail && t->mhead == t->mtail) {
             struct timespec ts = srt_ns_to_ts(srt_now_ns() + (int64_t)t->period_ms * SRT_NS_PER_MS);
             pthread_cond_timedwait(&t->cv, &t->mu, &ts);
         }
@@ -135,11 +276,16 @@ static void *tel_thread(void *arg)
         unsigned nev = 0;
         while (t->tail != t->head)
             ev[nev++] = t->ring[t->tail++ % TEL_RING];
+        unsigned nmk = 0;
+        while (t->mtail != t->mhead)
+            mk[nmk++] = t->marks[t->mtail++ % TEL_MARKS];
         tel_snapshot_t s = t->snap;
         bool have_snap = t->snap_new;
         t->snap_new = false;
         pthread_mutex_unlock(&t->mu);
 
+        for (unsigned i = 0; i < nmk; i++)
+            send_line(t, line, tel_format_mark(&mk[i], line, sizeof line));
         for (unsigned i = 0; i < nev; i++) {
             send_line(t, line, tel_format_event(&ev[i], line, sizeof line));
             if (ev[i].latency_us >= 0)
@@ -236,6 +382,15 @@ void tel_publish_state(tel_t *t, const tel_snapshot_t *s)
     pthread_mutex_lock(&t->mu);
     t->snap = *s;
     t->snap_new = true;
+    pthread_mutex_unlock(&t->mu);
+}
+
+void tel_publish_mark(tel_t *t, const tel_mark_t *m)
+{
+    pthread_mutex_lock(&t->mu);
+    if (t->mhead - t->mtail < TEL_MARKS)
+        t->marks[t->mhead++ % TEL_MARKS] = *m;
+    pthread_cond_signal(&t->cv);
     pthread_mutex_unlock(&t->mu);
 }
 

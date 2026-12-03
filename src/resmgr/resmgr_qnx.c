@@ -18,6 +18,7 @@
 #ifdef __QNXNTO__
 
 #include <errno.h>
+#include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -26,6 +27,7 @@
 #include <sys/neutrino.h>
 #include <sys/resmgr.h>
 #include <sys/stat.h>
+#include <unistd.h>
 
 #include "ctl_client.h"
 #include "sentinel_core.h"
@@ -51,6 +53,20 @@ static void refresh_status(void)
     else
         snprintf(status_buf, sizeof status_buf, "state: UNREACHABLE\n");
     status_len = strlen(status_buf);
+}
+
+/* Presence: a status query every 500 ms, tagged SRT_CLIENT_DEV_RESMGR, so the
+ * sentinel can report in its telemetry that /dev/sentinel is being served
+ * (between `cat`s the resource manager would otherwise never talk to it). */
+static void *presence_thread(void *arg)
+{
+    (void)arg;
+    for (;;) {
+        srt_status_reply_t r;
+        (void)ctl_request(SRT_CMD_NONE, &r, 200);
+        usleep(500 * 1000);
+    }
+    return NULL;
 }
 
 static int io_read(resmgr_context_t *ctp, io_read_t *msg, RESMGR_OCB_T *ocb)
@@ -149,6 +165,10 @@ int main(int argc, char **argv)
         srt_log(WHO, "dispatch_context_alloc: %s", strerror(errno));
         return 1;
     }
+    ctl_set_client_kind(SRT_CLIENT_DEV_RESMGR);
+    pthread_t presence;
+    if (pthread_create(&presence, NULL, presence_thread, NULL) == 0)
+        pthread_detach(presence);
     srt_pidfile_write("sentinel-dev");
     srt_log(WHO, "serving " DEV_PATH);
     for (;;) {
