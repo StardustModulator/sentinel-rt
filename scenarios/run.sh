@@ -135,7 +135,7 @@ alive() { # alive NAME: its pid file names a live process
 cleanup() {
     if [ "$ATTACH" = 0 ]; then
         for n in teleop armsim sentinel-dev sentinel; do
-            "$BIN/faultinj" kill "$n" --term --wait-ms 1000 >/dev/null 2>&1
+            "$BIN/faultinj" kill "$n" --term --wait-ms 1000 --no-mark >/dev/null 2>&1
         done
         for p in $PIDS; do kill "$p" 2>/dev/null; done
         wait 2>/dev/null
@@ -240,7 +240,7 @@ operator() {
 # restart_armsim: start a fresh controller (after a crash or a kill)
 restart_armsim() {
     [ "$SCN_RC" = 0 ] || return 0
-    alive armsim && "$BIN/faultinj" kill armsim >/dev/null 2>&1
+    alive armsim && "$BIN/faultinj" kill armsim --no-mark >/dev/null 2>&1
     note "restart armsim"
     start_proc armsim
 }
@@ -255,9 +255,9 @@ show_status() { # show_status KEY... : print lines of the status (cat /dev/senti
 # Bring the system back to RUN after a failed scenario.
 recover() {
     "$BIN/faultinj" clear >/dev/null 2>&1
-    if ! alive teleop; then start_proc teleop --path figure8; else "$BIN/faultinj" path figure8 >/dev/null 2>&1; fi
+    if ! alive teleop; then start_proc teleop --path figure8; else "$BIN/faultinj" path figure8 --no-mark >/dev/null 2>&1; fi
     if ! alive armsim || [ "$SCN_RC" != 0 ]; then
-        "$BIN/faultinj" kill armsim >/dev/null 2>&1
+        "$BIN/faultinj" kill armsim --no-mark >/dev/null 2>&1
         start_proc armsim
     fi
     _i=0
