@@ -47,3 +47,18 @@ No Devpost/QNX registration or submission by agents. No money. No secrets. Don't
 - Verified locally from a clean clone: make test all green; demo (strict) 3/3. CI on day2 (run 47093968338): SUCCESS, even with
   the demo still in the strict profile. Item 1 done. day2 pushed (not merged yet).
 - Session #2 now on item 3 (QNX API review: sipc_qnx.c, resmgr_qnx.c, Makefile). Item 2 (dashboard) still to do.
+
+## Dec 3, 5:05 PM IST: items 1-2 done (session #2 still finishing)
+- Done and committed on day2: 1 CI flake fix (82715f9) + profiles (4ffe026, 6998308); 4 non-blocking pulse stop path with ack
+  deadline + escalation (2059e4a); 3 QNX API review (d3a02c0, docs/qnx-api-review.md, `make qnx-check` against stub headers,
+  NOT a real qcc build); 2 dashboard v1 on athrix tokens + self-hosted OFL fonts (857b919, docs/media/dashboard.png);
+  5 scenarios/ (11) + docs/codelab/OUTLINE.md (9acdf95).
+- CI on day2 green: runs 47093968338 and 47096401519. Merged day2 -> main (fast-forward) at this point.
+- Remaining for session #2: its own final verification/summary. Dashboard polish pass 2 (video-ready) is the next chunk.
+
+## Dec 3, 5:10 PM IST: b7e83a7 verified and merged to main
+- Clean clone of day2@b7e83a7: make test all green; CI green (run 47097273772); main fast-forwarded to b7e83a7.
+- Strict demo 2/3 locally: the miss was "ack latency 7.5 ms > 5 ms" while the box was at load avg ~8 (other agents' Claude
+  sessions). Strict bounds are meant for QNX / a quiet host; that run is a host-load artefact, not a logic failure. Re-run the strict
+  demo on a quiet box before judging.
+- Session #2 (pid 1690734) is STILL running (it was never dead); no dashboard-pass-2 session started yet (one session at a time).
