@@ -12,8 +12,12 @@
  *                                      N busy threads at SCHED_FIFO P (default
  *                                      2 threads, prio 55: above armsim, below
  *                                      the sentinel), for MS (default 3000)
- *   faultinj kill NAME|PID [--term]    SIGKILL (or SIGTERM) a process; NAME is
- *                                      armsim, teleop, sentinel or sentinel-dev
+ *   faultinj kill NAME|PID [--term|--stop|--cont] [--nowait] [--wait-ms MS]
+ *                                      SIGKILL (or SIGTERM / SIGSTOP / SIGCONT) a
+ *                                      process; NAME is armsim, teleop, sentinel
+ *                                      or sentinel-dev. KILL/TERM wait until the
+ *                                      process is gone and its channel name is
+ *                                      free (TERM escalates to KILL after MS).
  */
 #include <errno.h>
 #include <pthread.h>
@@ -100,6 +104,49 @@ static int has(int argc, char **argv, const char *name)
     return 0;
 }
 
+/* 1 if pid no longer runs (gone, or a zombie waiting to be reaped). */
+static int pid_dead(int pid)
+{
+    if (kill((pid_t)pid, 0) != 0)
+        return errno == ESRCH;
+#ifdef __linux__
+    char path[64], buf[256];
+    snprintf(path, sizeof path, "/proc/%d/stat", pid);
+    FILE *f = fopen(path, "r");
+    if (!f)
+        return 1;
+    size_t n = fread(buf, 1, sizeof buf - 1, f);
+    fclose(f);
+    buf[n] = '\0';
+    const char *p = strrchr(buf, ')'); /* "pid (comm) S ..." */
+    return p && p[1] == ' ' && (p[2] == 'Z' || p[2] == 'X');
+#else
+    return 0;
+#endif
+}
+
+/* Wait until the process is gone; for our servers, until the channel name is
+ * free (that is what a restart needs). 0 = gone, -ETIMEDOUT otherwise. */
+static int wait_gone(int pid, const char *chan, int timeout_ms)
+{
+    int64_t end = srt_now_ns() + (int64_t)timeout_ms * SRT_NS_PER_MS;
+    for (;;) {
+        int gone = pid_dead(pid);
+        if (!gone && chan) {
+            sipc_conn_t *c;
+            if (sipc_connect(chan, &c) == 0)
+                sipc_disconnect(c);
+            else
+                gone = 1; /* name released: the process has closed its channel */
+        }
+        if (gone)
+            return 0;
+        if (srt_now_ns() >= end)
+            return -ETIMEDOUT;
+        srt_sleep_ms(2);
+    }
+}
+
 static void usage(void)
 {
     fprintf(stderr,
@@ -107,7 +154,8 @@ static void usage(void)
             "       faultinj runaway [--joint J(0)] [--torque NM(12)] [--for MS(0=until clear)]\n"
             "       faultinj freeze MS | clear\n"
             "       faultinj hog [--threads N(2)] [--prio P(55)] [--for MS(3000)]\n"
-            "       faultinj kill armsim|teleop|sentinel|sentinel-dev|PID [--term]\n");
+            "       faultinj kill armsim|teleop|sentinel|sentinel-dev|PID\n"
+            "                [--term | --stop | --cont] [--nowait] [--wait-ms MS(3000)]\n");
 }
 
 int main(int argc, char **argv)
@@ -162,19 +210,49 @@ int main(int argc, char **argv)
         int pid = 0;
         char *end = NULL;
         long v = strtol(arg, &end, 10);
+        const char *chan = NULL; /* channel the victim serves, if it is one of ours */
         if (end && *end == '\0' && v > 1)
             pid = (int)v;
         else if (srt_pidfile_read(arg, &pid) != 0) {
             fprintf(stderr, "faultinj: no pid file for '%s' in %s\n", arg, srt_run_dir());
             return 1;
         }
-        int sig = has(argc, argv, "--term") ? SIGTERM : SIGKILL;
+        if (strcmp(arg, "armsim") == 0)
+            chan = SRT_NAME_ARMSIM;
+        else if (strcmp(arg, "teleop") == 0)
+            chan = SRT_NAME_TELEOP;
+        else if (strcmp(arg, "sentinel") == 0)
+            chan = SRT_NAME_SENTINEL;
+        int sig = has(argc, argv, "--term")   ? SIGTERM
+                  : has(argc, argv, "--stop") ? SIGSTOP
+                  : has(argc, argv, "--cont") ? SIGCONT
+                                              : SIGKILL;
+        const char *signame = sig == SIGKILL   ? "SIGKILL"
+                              : sig == SIGTERM ? "SIGTERM"
+                              : sig == SIGSTOP ? "SIGSTOP"
+                                               : "SIGCONT";
+        int64_t t0 = srt_now_ns();
         if (kill((pid_t)pid, sig) != 0) {
             fprintf(stderr, "faultinj: kill %d: %s\n", pid, strerror(errno));
             return 1;
         }
-        srt_log(WHO, "sent %s to %s (pid %d)", sig == SIGKILL ? "SIGKILL" : "SIGTERM", arg, pid);
-        return 0;
+        if (sig == SIGSTOP || sig == SIGCONT || has(argc, argv, "--nowait")) {
+            srt_log(WHO, "sent %s to %s (pid %d)", signame, arg, pid);
+            return 0;
+        }
+        /* Signals are asynchronous: wait until the victim is really gone (its
+         * channel name released), so whoever restarts it next cannot race the
+         * dying instance for the name. SIGTERM escalates to SIGKILL. */
+        int wait_ms = atoi(opt(argc, argv, "--wait-ms", "3000"));
+        int rc = wait_gone(pid, chan, wait_ms);
+        if (rc != 0 && sig == SIGTERM) {
+            srt_log(WHO, "%s (pid %d) ignored SIGTERM for %d ms: SIGKILL", arg, pid, wait_ms);
+            kill((pid_t)pid, SIGKILL);
+            rc = wait_gone(pid, chan, wait_ms);
+        }
+        srt_log(WHO, "sent %s to %s (pid %d): %s after %.1f ms", signame, arg, pid,
+                rc == 0 ? "gone" : "STILL PRESENT", (double)(srt_now_ns() - t0) / 1e6);
+        return rc == 0 ? 0 : 1;
     }
     usage();
     return 2;

@@ -324,6 +324,18 @@ int sipc_connect(const char *name, sipc_conn_t **out)
     return 0;
 }
 
+int sipc_chan_create_wait(const char *name, int timeout_ms, sipc_chan_t **out)
+{
+    int64_t deadline = srt_now_ns() + (int64_t)timeout_ms * SRT_NS_PER_MS;
+    for (;;) {
+        int rc = sipc_chan_create(name, out);
+        if (rc == 0 || (rc != -EADDRINUSE && rc != -EEXIST && rc != -EBUSY) ||
+            srt_now_ns() >= deadline)
+            return rc;
+        srt_sleep_ms(10);
+    }
+}
+
 int sipc_connect_wait(const char *name, int timeout_ms, sipc_conn_t **out)
 {
     int64_t deadline = srt_now_ns() + (int64_t)timeout_ms * SRT_NS_PER_MS;

@@ -454,7 +454,7 @@ int main(int argc, char **argv)
     srt_install_stop_handler(&g_stop);
     srt_rt_self(prio, WHO);
 
-    int rc = sipc_chan_create(SRT_NAME_SENTINEL, &s->ch);
+    int rc = sipc_chan_create_wait(SRT_NAME_SENTINEL, 2000, &s->ch);
     if (rc != 0) {
         srt_log(WHO, "cannot create channel '%s': %s", SRT_NAME_SENTINEL, strerror(-rc));
         return 1;

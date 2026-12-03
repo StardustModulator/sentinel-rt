@@ -309,7 +309,7 @@ int main(int argc, char **argv)
     G.cur_mode = SRT_ARM_HOLD;
 
     sipc_chan_t *ch;
-    int rc = sipc_chan_create(SRT_NAME_ARMSIM, &ch);
+    int rc = sipc_chan_create_wait(SRT_NAME_ARMSIM, 2000, &ch);
     if (rc != 0) {
         srt_log(WHO, "cannot create channel '%s': %s", SRT_NAME_ARMSIM, strerror(-rc));
         return 1;

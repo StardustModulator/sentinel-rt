@@ -45,6 +45,10 @@ typedef struct {
 
 /* Server side --------------------------------------------------------- */
 int sipc_chan_create(const char *name, sipc_chan_t **out);
+/* Like sipc_chan_create(), but while the name is still owned by an exiting
+ * predecessor (a restart right after SIGTERM/SIGKILL) keep retrying for up to
+ * timeout_ms. A live owner still makes it fail (-EADDRINUSE / -EEXIST). */
+int sipc_chan_create_wait(const char *name, int timeout_ms, sipc_chan_t **out);
 void sipc_chan_destroy(sipc_chan_t *ch);
 /* Blocks until a message or pulse arrives, or timeout_ns elapses
  * (SIPC_FOREVER = no timeout, 0 = poll). Returns 0 on success, -ETIMEDOUT,
