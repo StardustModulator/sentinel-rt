@@ -124,7 +124,7 @@ typedef struct {
     int32_t drop_pct;    /* drop this % of cycles (-1 = no change) */
     int32_t clear;       /* 1 = clear all faults first */
     int32_t duration_ms; /* auto-clear latency/drop after this (0 = until cleared) */
-    int32_t pad;
+    int32_t path;        /* 0 = no change, 1 + traj_kind_t = switch trajectory now */
 } srt_teleop_fault_msg_t;
 
 typedef enum {

@@ -31,6 +31,23 @@ int ctl_request(srt_cmd_t cmd, srt_status_reply_t *r, int timeout_ms)
     return rc < 0 ? rc : 0;
 }
 
+int ctl_events(uint32_t since_id, int64_t since_t_ns, srt_events_reply_t *r, int timeout_ms)
+{
+    sipc_conn_t *c;
+    int rc = sipc_connect(SRT_NAME_SENTINEL, &c);
+    if (rc != 0)
+        return rc;
+    srt_events_req_t q;
+    memset(&q, 0, sizeof q);
+    q.hdr.type = SRT_MSG_EVENTS;
+    q.since_id = since_id;
+    q.since_t_ns = since_t_ns;
+    memset(r, 0, sizeof *r);
+    rc = sipc_send(c, &q, sizeof q, r, sizeof *r, (int64_t)timeout_ms * SRT_NS_PER_MS);
+    sipc_disconnect(c);
+    return rc < 0 ? rc : 0;
+}
+
 int ctl_parse(const char *word)
 {
     char w[32];

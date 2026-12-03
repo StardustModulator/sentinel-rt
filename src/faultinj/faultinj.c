@@ -4,6 +4,7 @@
  *   faultinj stall MS                  teleop sends nothing for MS
  *   faultinj latency US [--for MS]     teleop adds US of delay per cycle
  *   faultinj drop PCT [--for MS]       teleop drops PCT% of cycles
+ *   faultinj path figure8|approach     operator switches trajectory (no gap)
  *   faultinj runaway [--joint J] [--torque NM] [--for MS]
  *                                      armsim: constant torque bias on joint J
  *   faultinj freeze MS                 armsim: control loop hangs for MS
@@ -53,7 +54,8 @@ static int send_to(const char *name, const void *m, size_t len)
     return 0;
 }
 
-static int teleop_fault(int stall_ms, int latency_us, int drop_pct, int clear, int dur_ms)
+static int teleop_fault_path(int stall_ms, int latency_us, int drop_pct, int clear, int dur_ms,
+                             int path)
 {
     srt_teleop_fault_msg_t m;
     memset(&m, 0, sizeof m);
@@ -63,7 +65,13 @@ static int teleop_fault(int stall_ms, int latency_us, int drop_pct, int clear, i
     m.drop_pct = drop_pct;
     m.clear = clear;
     m.duration_ms = dur_ms;
+    m.path = path;
     return send_to(SRT_NAME_TELEOP, &m, sizeof m);
+}
+
+static int teleop_fault(int stall_ms, int latency_us, int drop_pct, int clear, int dur_ms)
+{
+    return teleop_fault_path(stall_ms, latency_us, drop_pct, clear, dur_ms, 0);
 }
 
 static int arm_fault(int kind, int joint, double mag, int dur_ms)
@@ -154,6 +162,7 @@ static void usage(void)
 {
     fprintf(stderr,
             "usage: faultinj stall MS | latency US [--for MS] | drop PCT [--for MS]\n"
+            "       faultinj path figure8|approach\n"
             "       faultinj runaway [--joint J(0)] [--torque NM(12)] [--for MS(0=until clear)]\n"
             "       faultinj freeze MS | wedge [--for MS(0=forever)] | clear\n"
             "       faultinj hog [--threads N(2)] [--prio P(55)] [--for MS(3000)]\n"
@@ -177,6 +186,14 @@ int main(int argc, char **argv)
         return teleop_fault(0, atoi(arg), -1, 0, dur);
     if (strcmp(cmd, "drop") == 0 && arg)
         return teleop_fault(0, -1, atoi(arg), 0, dur);
+    if (strcmp(cmd, "path") == 0 && arg) {
+        int k = strcmp(arg, "figure8") == 0 ? 1 : strcmp(arg, "approach") == 0 ? 2 : 0;
+        if (!k) {
+            fprintf(stderr, "faultinj: unknown path '%s' (figure8|approach)\n", arg);
+            return 2;
+        }
+        return teleop_fault_path(0, -1, -1, 0, 0, k);
+    }
     if (strcmp(cmd, "runaway") == 0)
         return arm_fault(SRT_ARM_FAULT_RUNAWAY, atoi(opt(argc, argv, "--joint", "0")),
                          atof(opt(argc, argv, "--torque", "12")), dur);

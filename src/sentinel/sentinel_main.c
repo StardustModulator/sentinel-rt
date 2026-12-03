@@ -578,14 +578,23 @@ static void on_message(sentinel_t *s, const void *buf, const sipc_msginfo_t *inf
         const srt_ctrl_msg_t *m = buf;
         evaluate_rules(s, now);
         int err = 0;
-        srt_transition_t tr = srt_sm_command(&s->sm, &s->cfg, (srt_cmd_t)m->cmd, s->res, now, &err);
+        const char *why = "a stop-level condition is still active";
+        srt_transition_t tr = {false, s->sm.state, s->sm.state, SRT_RULE_NONE, 0, 0};
+        /* RESET also needs a controller that reports *now* and that we can
+         * command: a dead one's last heartbeat is not stale for a few ms yet */
+        if (m->cmd == SRT_CMD_RESET &&
+            (!s->js_valid || now - s->js.t_ns > 50 * SRT_NS_PER_MS || arm_link(s, now) != 0)) {
+            err = -EBUSY;
+            why = "the controller is not reporting / not reachable";
+        } else {
+            tr = srt_sm_command(&s->sm, &s->cfg, (srt_cmd_t)m->cmd, s->res, now, &err);
+        }
         if (tr.changed)
             on_transition(s, &tr, now);
         if (m->cmd == SRT_CMD_RESET) {
             if (!err)
                 s->brake = false;
-            srt_log(WHO, "operator RESET %s",
-                    err ? "refused: a stop-level condition is still active" : "accepted");
+            srt_log(WHO, "operator RESET %s%s", err ? "refused: " : "accepted", err ? why : "");
         }
         static srt_status_reply_t r;
         build_status(s, srt_now_ns(), &r);

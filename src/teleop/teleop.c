@@ -37,6 +37,7 @@ typedef struct {
     int latency_us;
     int drop_pct;
     int64_t until; /* auto-clear latency/drop */
+    int path_req;  /* trajectory to switch to, -1 none */
 } faults_t;
 
 static void poll_faults(sipc_chan_t *ch, faults_t *f, int64_t now)
@@ -57,8 +58,12 @@ static void poll_faults(sipc_chan_t *ch, faults_t *f, int64_t now)
             continue;
         }
         const srt_teleop_fault_msg_t *t = &m.tf;
-        if (t->clear)
+        if (t->clear) {
             memset(f, 0, sizeof *f);
+            f->path_req = -1;
+        }
+        if (t->path > 0 && t->path <= TRAJ_COUNT)
+            f->path_req = t->path - 1;
         if (t->stall_ms > 0)
             f->stall_until = now + (int64_t)t->stall_ms * SRT_NS_PER_MS;
         if (t->latency_us >= 0)
@@ -180,6 +185,7 @@ int main(int argc, char **argv)
     int64_t retry_arm = 0, retry_sen = 0;
     faults_t f;
     memset(&f, 0, sizeof f);
+    f.path_req = -1;
     double xyz[3], q[SRT_NJ], udp_xyz[3], udp_q[SRT_NJ];
     int udp_joint = 0;
     int64_t udp_last = 0;
@@ -197,6 +203,13 @@ int main(int argc, char **argv)
             break;
         int64_t now = srt_now_ns();
         poll_faults(ch, &f, now);
+        if (f.path_req >= 0 && udp < 0) {
+            /* operator switches task without a gap in the link */
+            path = (traj_kind_t)f.path_req;
+            f.path_req = -1;
+            t0 = now;
+            srt_log(WHO, "path switched to %s", traj_name(path));
+        }
         if (f.until && now >= f.until) {
             f.latency_us = 0;
             f.drop_pct = 0;
