@@ -17,7 +17,7 @@ const char *srt_state_name(srt_state_t s)
 const char *srt_rule_name(srt_rule_t r)
 {
     static const char *n[] = {"teleop_stale", "ctrl_heartbeat", "joint_limit",
-                              "joint_velocity", "nofly_zone", "operator"};
+                              "joint_velocity", "nofly_zone", "arm_no_ack", "operator"};
     return (r >= 0 && r < SRT_RULE_COUNT) ? n[r] : "none";
 }
 
@@ -26,6 +26,7 @@ const char *srt_rule_unit(srt_rule_t r)
     switch (r) {
     case SRT_RULE_TELEOP_STALE:
     case SRT_RULE_CTRL_HEARTBEAT:
+    case SRT_RULE_CMD_ACK:
         return "ms";
     case SRT_RULE_JOINT_LIMIT:
         return "rad";
@@ -307,6 +308,19 @@ srt_transition_t srt_sm_step(srt_sm_t *sm, const srt_cfg_t *cfg,
         return none;
     }
     sm->recovering = false;
+    return none;
+}
+
+srt_transition_t srt_sm_force(srt_sm_t *sm, srt_state_t level, srt_rule_t cause, double value,
+                              int64_t now_ns)
+{
+    srt_transition_t none = {false, sm->state, sm->state, SRT_RULE_NONE, 0, 0};
+    if (level > sm->latched) {
+        sm->latched = level;
+        sm->latched_cause = cause;
+    }
+    if (level > sm->state)
+        return go(sm, level, cause, value, 0, now_ns);
     return none;
 }
 

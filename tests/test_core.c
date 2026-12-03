@@ -420,6 +420,30 @@ static void test_estop_latched_and_reset(void)
     CHECK(tr.changed && tr.to == SRT_ST_RUN);
 }
 
+/* A missed command ack forces ESTOP from any state; it is latched like any
+ * ESTOP (healthy inputs do not clear it) and only RESET leaves it. */
+static void test_forced_escalation_latches(void)
+{
+    srt_sm_t sm;
+    int64_t t = drive_to(&sm, SRT_ST_RUN);
+    srt_transition_t tr = srt_sm_force(&sm, SRT_ST_ESTOP, SRT_RULE_CMD_ACK, 12.5, t);
+    CHECK(tr.changed && tr.from == SRT_ST_RUN && tr.to == SRT_ST_ESTOP);
+    CHECK_EQ_INT(tr.cause, SRT_RULE_CMD_ACK);
+    CHECK_NEAR(tr.value, 12.5, 1e-12);
+    CHECK_EQ_INT(sm.latched_cause, SRT_RULE_CMD_ACK);
+    CHECK(!srt_sm_force(&sm, SRT_ST_ESTOP, SRT_RULE_CMD_ACK, 1, t).changed); /* idempotent */
+    CHECK(!srt_sm_force(&sm, SRT_ST_HOLD, SRT_RULE_CMD_ACK, 1, t).changed);  /* no downgrade */
+    for (int i = 1; i <= 50; i++)
+        CHECK(!step(&sm, healthy(t + MS(20) * i)).changed);
+    CHECK_EQ_INT(sm.state, SRT_ST_ESTOP);
+    int err;
+    tr = command(&sm, SRT_CMD_RESET, healthy(t + MS(1100)), &err);
+    CHECK_EQ_INT(err, 0);
+    CHECK(tr.changed && tr.to == SRT_ST_HOLD);
+    CHECK_EQ_INT(sm.latched, SRT_ST_RUN);
+    CHECK(strcmp(srt_rule_name(SRT_RULE_CMD_ACK), "arm_no_ack") == 0);
+}
+
 static void test_estop_reset_refused_while_breach(void)
 {
     srt_sm_t sm;
@@ -578,6 +602,7 @@ int main(void)
     RUN_TEST(test_hold_from_teleop_is_not_latched);
     RUN_TEST(test_safe_stop_latched_until_reset);
     RUN_TEST(test_estop_latched_and_reset);
+    RUN_TEST(test_forced_escalation_latches);
     RUN_TEST(test_estop_reset_refused_while_breach);
     RUN_TEST(test_joint_limit_hold_latches_and_grace);
     RUN_TEST(test_nofly_approach_hold_retract);

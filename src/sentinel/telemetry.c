@@ -44,6 +44,12 @@ static int fmt3(char *b, size_t n, const double v[3])
     return snprintf(b, n, "[%.5f,%.5f,%.5f]", v[0], v[1], v[2]);
 }
 
+static const char *ack_state_name(int a)
+{
+    static const char *n[] = {"pending", "ok", "unreachable", "superseded", "timeout", "none"};
+    return a >= 0 && a <= SRT_ACK_NONE ? n[a] : "?";
+}
+
 int tel_format_event(const tel_event_t *e, char *buf, size_t len)
 {
     double late = e->t_deadline_ns > 0 ? (double)(e->t_detect_ns - e->t_deadline_ns) / 1e3 : -1;
@@ -51,13 +57,13 @@ int tel_format_event(const tel_event_t *e, char *buf, size_t len)
                     "{\"type\":\"event\",\"id\":%u,\"t\":%.6f,\"from\":\"%s\",\"to\":\"%s\","
                     "\"cause\":\"%s\",\"value\":%.6g,\"unit\":\"%s\",\"t_detect_ns\":%lld,"
                     "\"t_deadline_ns\":%lld,\"timer_late_us\":%.3f,\"cmd\":\"%s\",\"ack\":%s,"
-                    "\"latency_us\":%.3f}\n",
+                    "\"ack_state\":\"%s\",\"latency_us\":%.3f}\n",
                     e->id, (double)e->t_detect_ns / 1e9, srt_state_name((srt_state_t)e->from),
                     srt_state_name((srt_state_t)e->to), srt_rule_name((srt_rule_t)e->cause),
                     e->value, srt_rule_unit((srt_rule_t)e->cause), (long long)e->t_detect_ns,
                     (long long)e->t_deadline_ns, late,
                     e->cmd_mode >= 0 ? srt_arm_mode_name(e->cmd_mode) : "none",
-                    e->ack ? "true" : "false", e->latency_us);
+                    e->ack ? "true" : "false", ack_state_name(e->ack_state), e->latency_us);
 }
 
 int tel_format_state(const tel_snapshot_t *s, double p50, double p99, double mx, uint32_t n,
@@ -88,7 +94,11 @@ int tel_format_state(const tel_snapshot_t *s, double p50, double p99, double mx,
         "\"ctrl_age_ms\":%.3f,\"rules\":%s,\"nofly\":{\"enabled\":%s,\"c\":%s,\"r\":%.4f,"
         "\"hold\":%.4f,\"warn\":%.4f,\"dist\":%.5f},\"limits\":{\"q_min\":%s,\"q_max\":%s},"
         "\"arm\":{\"overruns\":%u,\"jitter_max_us\":%.1f,\"ticks\":%llu},\"events\":%u,"
-        "\"lat_us\":{\"n\":%u,\"p50\":%.3f,\"p99\":%.3f,\"max\":%.3f}}\n",
+        "\"lat_us\":{\"n\":%u,\"p50\":%.3f,\"p99\":%.3f,\"max\":%.3f},"
+        "\"thresholds\":{\"teleop_ms\":[%.1f,%.1f,%.1f],\"ctrl_ms\":[%.1f,%.1f],"
+        "\"qd\":[%.3f,%.3f,%.3f],\"q_warn\":%.3f,\"q_estop\":%.3f},"
+        "\"cmd\":{\"brake\":%s,\"outstanding\":%s,\"rtt_us\":%.1f,\"ack_timeout_ms\":%.1f,"
+        "\"keepalive_ms\":%.1f,\"escalations\":%u},\"loop_gap_max_ms\":%.2f}\n",
         (unsigned long long)s->seq, (double)s->t_ns / 1e9, srt_state_name((srt_state_t)s->state),
         srt_state_name((srt_state_t)s->demand), srt_state_name((srt_state_t)s->latched),
         srt_rule_name((srt_rule_t)s->cause), q, qd, sh, el, tip,
@@ -96,7 +106,10 @@ int tel_format_state(const tel_snapshot_t *s, double p50, double p99, double mx,
         s->ctrl_age_ms, rules, s->nofly_enabled ? "true" : "false", c, s->nofly_r,
         s->nofly_r + s->nofly_hold, s->nofly_r + s->nofly_warn, s->nofly_clearance + s->nofly_r,
         qmin, qmax, s->overruns, s->jitter_max_us, (unsigned long long)s->ticks, s->events, n, p50,
-        p99, mx);
+        p99, mx, s->teleop_th_ms[0], s->teleop_th_ms[1], s->teleop_th_ms[2], s->ctrl_th_ms[0],
+        s->ctrl_th_ms[1], s->qd_th[0], s->qd_th[1], s->qd_th[2], s->q_warn_margin,
+        s->q_estop_margin, s->brake ? "true" : "false", s->cmd_outstanding ? "true" : "false",
+        s->cmd_rtt_us, s->ack_timeout_ms, s->keepalive_ms, s->escalations, s->loop_gap_max_ms);
 }
 
 static void send_line(tel_t *t, const char *line, int n)
@@ -110,7 +123,7 @@ static void send_line(tel_t *t, const char *line, int n)
 static void *tel_thread(void *arg)
 {
     tel_t *t = arg;
-    char line[2048];
+    char line[3072];
     tel_event_t ev[TEL_RING];
     for (;;) {
         pthread_mutex_lock(&t->mu);
@@ -132,7 +145,7 @@ static void *tel_thread(void *arg)
             if (ev[i].latency_us >= 0)
                 t->lat[t->nlat++ % TEL_LAT_KEEP] = ev[i].latency_us;
             if (t->csv) {
-                fprintf(t->csv, "%u,%.6f,%s,%s,%s,%.6g,%s,%lld,%lld,%.3f,%s,%d,%.3f\n", ev[i].id,
+                fprintf(t->csv, "%u,%.6f,%s,%s,%s,%.6g,%s,%lld,%lld,%.3f,%s,%d,%.3f,%s\n", ev[i].id,
                         (double)ev[i].t_detect_ns / 1e9, srt_state_name((srt_state_t)ev[i].from),
                         srt_state_name((srt_state_t)ev[i].to), srt_rule_name((srt_rule_t)ev[i].cause),
                         ev[i].value, srt_rule_unit((srt_rule_t)ev[i].cause),
@@ -141,7 +154,7 @@ static void *tel_thread(void *arg)
                             ? (double)(ev[i].t_detect_ns - ev[i].t_deadline_ns) / 1e3
                             : -1.0,
                         ev[i].cmd_mode >= 0 ? srt_arm_mode_name(ev[i].cmd_mode) : "none",
-                        ev[i].ack ? 1 : 0, ev[i].latency_us);
+                        ev[i].ack ? 1 : 0, ev[i].latency_us, ack_state_name(ev[i].ack_state));
                 fflush(t->csv);
             }
         }
@@ -198,7 +211,7 @@ int tel_start(tel_t **out, const char *const *dests, int ndest, const char *csv_
         t->csv = fopen(csv_path, "w");
         if (t->csv)
             fprintf(t->csv, "id,t_s,from,to,cause,value,unit,t_detect_ns,t_deadline_ns,"
-                            "timer_late_us,cmd,ack,latency_us\n");
+                            "timer_late_us,cmd,ack,latency_us,ack_state\n");
         else
             srt_log("telemetry", "cannot open %s: %s", csv_path, strerror(errno));
     }

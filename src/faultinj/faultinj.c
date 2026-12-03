@@ -7,6 +7,9 @@
  *   faultinj runaway [--joint J] [--torque NM] [--for MS]
  *                                      armsim: constant torque bias on joint J
  *   faultinj freeze MS                 armsim: control loop hangs for MS
+ *   faultinj wedge [--for MS]          armsim: IPC thread spins in a busy loop
+ *                                      (forever by default): commands are no
+ *                                      longer applied, heartbeats continue
  *   faultinj clear                     clear teleop and armsim faults
  *   faultinj hog [--threads N] [--prio P] [--for MS]
  *                                      N busy threads at SCHED_FIFO P (default
@@ -152,7 +155,7 @@ static void usage(void)
     fprintf(stderr,
             "usage: faultinj stall MS | latency US [--for MS] | drop PCT [--for MS]\n"
             "       faultinj runaway [--joint J(0)] [--torque NM(12)] [--for MS(0=until clear)]\n"
-            "       faultinj freeze MS | clear\n"
+            "       faultinj freeze MS | wedge [--for MS(0=forever)] | clear\n"
             "       faultinj hog [--threads N(2)] [--prio P(55)] [--for MS(3000)]\n"
             "       faultinj kill armsim|teleop|sentinel|sentinel-dev|PID\n"
             "                [--term | --stop | --cont] [--nowait] [--wait-ms MS(3000)]\n");
@@ -179,6 +182,8 @@ int main(int argc, char **argv)
                          atof(opt(argc, argv, "--torque", "12")), dur);
     if (strcmp(cmd, "freeze") == 0 && arg)
         return arm_fault(SRT_ARM_FAULT_FREEZE, 0, 0, atoi(arg));
+    if (strcmp(cmd, "wedge") == 0)
+        return arm_fault(SRT_ARM_FAULT_WEDGE, 0, 0, dur);
     if (strcmp(cmd, "clear") == 0) {
         int a = teleop_fault(0, 0, 0, 1, 0);
         int b = arm_fault(SRT_ARM_FAULT_CLEAR, 0, 0, 0);

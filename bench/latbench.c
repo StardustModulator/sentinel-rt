@@ -6,8 +6,9 @@
  * going silent. For each of N stalls it waits for the sentinel's DEGRADED and
  * HOLD events on the UDP telemetry and records:
  *
- *   detect -> ack     detection until armsim acknowledged the new mode
- *                     (the supervisor's reaction path: MsgSend + reply)
+ *   detect -> ack     detection until armsim's control loop has the new mode
+ *                     in force (command pulse -> applied at the next 1 kHz
+ *                     tick -> ack pulse back): the supervisor's reaction path
  *   timer lateness    detection time minus the deadline it was enforcing
  *   fault -> detect   last heartbeat until detection (= deadline + lateness)
  *

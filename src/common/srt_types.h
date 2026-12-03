@@ -23,11 +23,22 @@
 
 /* ---- pulse codes ---- */
 enum srt_pulse_code {
-    SRT_PULSE_HB_TELEOP = 1, /* value = teleop cycle sequence     */
-    SRT_PULSE_HB_ARM = 2,    /* value = arm control tick (low 31b) */
-    SRT_PULSE_DEADLINE = 3,  /* value = srt_source_t that expired  */
-    SRT_PULSE_TICK = 4,      /* periodic supervisor tick           */
+    SRT_PULSE_HB_TELEOP = 1,    /* value = teleop cycle sequence      */
+    SRT_PULSE_HB_ARM = 2,       /* value = arm control tick (low 31b) */
+    SRT_PULSE_DEADLINE = 3,     /* value = srt_source_t that expired  */
+    SRT_PULSE_TICK = 4,         /* periodic supervisor tick           */
+    SRT_PULSE_ARM_CMD = 5,      /* sentinel -> armsim: SRT_CMD_PACK(seq, mode)        */
+    SRT_PULSE_ARM_ACK = 6,      /* armsim control loop -> sentinel: SRT_CMD_PACK(seq,
+                                   mode now in force), sent when the command took effect */
+    SRT_PULSE_ACK_DEADLINE = 7, /* sentinel's own timer: an arm command went unacked */
 };
+
+/* Safety-critical arm commands travel as pulses, never as MsgSend: a pulse
+ * cannot block the sentinel, however wedged armsim is. 28-bit sequence + mode
+ * in the 32-bit pulse value (kept non-negative). */
+#define SRT_CMD_PACK(seq, mode) ((int)((((uint32_t)(seq) & 0x0fffffffu) << 3) | ((uint32_t)(mode) & 7u)))
+#define SRT_CMD_SEQ(v) (((uint32_t)(v) >> 3) & 0x0fffffffu)
+#define SRT_CMD_MODE(v) ((int)((uint32_t)(v) & 7u))
 
 /* Watched heartbeat sources (deadline timer per source). */
 typedef enum { SRT_SRC_TELEOP = 0, SRT_SRC_CTRL = 1, SRT_SRC_COUNT } srt_source_t;
@@ -37,11 +48,12 @@ enum srt_msg_type {
     SRT_MSG_BASE = 0x5300,
     SRT_MSG_SETPOINT,     /* teleop  -> armsim   */
     SRT_MSG_JOINT_STATE,  /* armsim  -> sentinel */
-    SRT_MSG_ARM_CMD,      /* sentinel-> armsim   */
+    SRT_MSG_ARM_CMD_UNUSED, /* was sentinel -> armsim MsgSend; now SRT_PULSE_ARM_CMD */
     SRT_MSG_ARM_FAULT,    /* faultinj-> armsim   */
     SRT_MSG_TELEOP_FAULT, /* faultinj-> teleop   */
     SRT_MSG_CTRL,         /* ctl/resmgr -> sentinel */
     SRT_MSG_STATUS,       /* ctl/resmgr -> sentinel */
+    SRT_MSG_EVENTS,       /* sentinelctl -> sentinel: recent transition events */
 };
 
 typedef struct {
@@ -84,25 +96,16 @@ typedef struct {
     uint32_t cmd_seq_applied; /* last sentinel command applied by the loop */
     int64_t jitter_max_ns;    /* worst wake-up lateness since start */
     int64_t t_cmd_applied_ns; /* when cmd_seq_applied took effect */
+    int32_t arm_pid;          /* armsim's process: the sentinel's last-resort kill target */
+    int32_t arm_chid;         /* armsim's channel id (QNX ConnectAttach; 0 on Linux) */
 } srt_joint_state_msg_t;
-
-typedef struct {
-    srt_hdr_t hdr;
-    uint32_t seq;
-    int32_t mode; /* srt_arm_mode_t */
-    int64_t t_sent_ns;
-} srt_arm_cmd_msg_t;
-
-typedef struct {
-    int64_t t_latched_ns; /* when armsim latched the command */
-    int32_t mode;         /* mode now in force */
-    int32_t pad;
-} srt_arm_cmd_reply_t;
 
 typedef enum {
     SRT_ARM_FAULT_CLEAR = 0,
     SRT_ARM_FAULT_RUNAWAY, /* constant torque bias on one joint */
     SRT_ARM_FAULT_FREEZE,  /* control loop hangs for duration_ms */
+    SRT_ARM_FAULT_WEDGE,   /* IPC thread spins in a busy loop (duration_ms, 0 = forever):
+                              commands are no longer received, heartbeats continue */
 } srt_arm_fault_kind_t;
 
 typedef struct {
@@ -147,6 +150,46 @@ typedef struct {
     int32_t pad;
     char text[SRT_STATUS_TEXT_MAX];
 } srt_status_reply_t;
+
+/* Transition event as kept in the sentinel's ring (SRT_MSG_EVENTS). */
+typedef enum {
+    SRT_ACK_PENDING = 0, /* command pulse sent, ack not back yet                 */
+    SRT_ACK_OK,          /* armsim's control loop applied it (latency valid)     */
+    SRT_ACK_UNREACHABLE, /* no armsim to command (crashed / not started)         */
+    SRT_ACK_SUPERSEDED,  /* a newer command was acked first                     */
+    SRT_ACK_TIMEOUT,     /* no ack by the deadline: escalated (ESTOP, kill armsim) */
+    SRT_ACK_NONE,        /* no command needed (mode unchanged)                   */
+} srt_ack_state_t;
+
+typedef struct {
+    uint32_t id;
+    int16_t from, to;      /* srt_state_t */
+    int16_t cause;         /* srt_rule_t */
+    int16_t ack;           /* srt_ack_state_t */
+    int32_t cmd_mode;      /* srt_arm_mode_t commanded, -1 none */
+    double value;          /* rule measurement (ms, rad, rad/s, m) */
+    int64_t t_detect_ns;   /* CLOCK_MONOTONIC */
+    int64_t t_deadline_ns; /* deadline that was crossed (timer rules), else 0 */
+    double latency_us;     /* detect -> ack, -1 if none */
+} srt_event_rec_t;
+
+#define SRT_EVENTS_MAX 24
+typedef struct {
+    srt_hdr_t hdr;
+    uint32_t since_id;  /* return events with id > since_id */
+    uint32_t pad;
+    int64_t since_t_ns; /* report the worst supervisor loop gap after this time */
+} srt_events_req_t;
+
+typedef struct {
+    uint32_t n;            /* events returned */
+    uint32_t last_id;      /* newest event id overall */
+    int64_t t_now_ns;
+    int64_t loop_gap_max_ns; /* worst gap in the sentinel's receive loop since since_t_ns */
+    int32_t state;
+    int32_t pad;
+    srt_event_rec_t ev[SRT_EVENTS_MAX];
+} srt_events_reply_t;
 
 /* Largest message any Sentinel-RT channel receives. */
 #define SRT_MAX_MSG 512

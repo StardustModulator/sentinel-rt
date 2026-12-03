@@ -1,10 +1,21 @@
 /*
  * QNX 8.0 native implementation of sentinel_ipc.h.
  *
- * Written against the QNX OS 8.0 C library reference (name_attach, name_open,
- * MsgReceive, MsgReply, MsgError, MsgSend, MsgSendPulse, TimerTimeout,
- * ConnectAttach, timer_create with SIGEV_PULSE_INIT). Not yet compiled with
- * qcc on this branch: see qnx/README.md.
+ * Checked call by call against the QNX SDP 8.0 C library reference (see
+ * docs/qnx-api-review.md for every signature, URL and decision). Not yet
+ * compiled with qcc or run on a target: see qnx/README.md.
+ *
+ * Channels come from name_attach(NULL, ...), which (per its docs) creates
+ * them with _NTO_CHF_COID_DISCONNECT | _NTO_CHF_UNBLOCK | _NTO_CHF_DISCONNECT,
+ * so sipc_receive() must service the kernel pulses those flags produce:
+ *   _PULSE_CODE_DISCONNECT  a client detached all its connections:
+ *                           ConnectDetach(scoid) or the scoid is never reused
+ *   _PULSE_CODE_UNBLOCK     a REPLY-blocked client's timeout/signal fired; it
+ *                           stays blocked until we MsgReply/MsgError it
+ *   _PULSE_CODE_COIDDEATH   a channel one of *our* connections points to was
+ *                           destroyed (value = that coid); the owner of the
+ *                           sipc_conn_t sees ESRCH/EBADF on its next use
+ * The channel is public, which needs PROCMGR_AID_PUBLIC_CHANNEL (root has it).
  */
 #ifdef __QNXNTO__
 
@@ -23,6 +34,7 @@
 #include <sys/iomsg.h>
 #include <sys/neutrino.h>
 #include <time.h>
+#include <unistd.h>
 
 #define SIPC_RXBUF 4096
 
@@ -38,6 +50,7 @@ struct sipc_chan {
 
 struct sipc_conn {
     int coid;
+    int by_addr; /* 1: ConnectAttach (ConnectDetach), 0: name_open (name_close) */
 };
 
 struct sipc_timer {
@@ -68,6 +81,12 @@ int sipc_chan_create(const char *name, sipc_chan_t **out)
     return 0;
 }
 
+void sipc_chan_addr(sipc_chan_t *ch, sipc_addr_t *out)
+{
+    out->pid = (int32_t)getpid();
+    out->chid = ch->att->chid;
+}
+
 void sipc_chan_destroy(sipc_chan_t *ch)
 {
     if (!ch)
@@ -85,10 +104,11 @@ int sipc_receive(sipc_chan_t *ch, void *buf, size_t len, sipc_msginfo_t *info, i
         if (deadline >= 0) {
             int64_t rem = deadline - srt_now_ns();
             uint64_t ns = rem > 0 ? (uint64_t)rem : 0;
+            /* one-shot: applies to the very next kernel call, MsgReceive */
             TimerTimeout(CLOCK_MONOTONIC, _NTO_TIMEOUT_RECEIVE, NULL, &ns, NULL);
         }
         struct _msg_info mi;
-        int64_t rcvid = MsgReceive(ch->att->chid, &ch->rx, sizeof ch->rx, &mi);
+        rcvid_t rcvid = MsgReceive(ch->att->chid, &ch->rx, sizeof ch->rx, &mi);
         if (rcvid == -1)
             return -errno; /* ETIMEDOUT, EINTR, ... */
 
@@ -101,9 +121,18 @@ int sipc_receive(sipc_chan_t *ch, void *buf, size_t len, sipc_msginfo_t *info, i
                     ConnectDetach(p->scoid);
                     break;
                 case _PULSE_CODE_UNBLOCK:
-                    /* a client's TimerTimeout expired while reply-blocked on
-                     * us: release it with ETIMEDOUT (rcvid in the value) */
-                    MsgError((intptr_t)p->value.sival_ptr, ETIMEDOUT);
+                    /* A client's TimerTimeout (or a signal) fired while it was
+                     * REPLY-blocked on us; value = its rcvid. MsgError(-1) is
+                     * documented for exactly this case: the client gets the
+                     * error the kernel stored (ETIMEDOUT or EINTR). Our servers
+                     * reply before receiving again, so this only finds a
+                     * message still unreplied if a handler deferred it; a
+                     * stale rcvid fails harmlessly with ESRCH. */
+                    MsgError((rcvid_t)p->value.sival_long, -1);
+                    break;
+                case _PULSE_CODE_COIDDEATH:
+                    /* value = our coid whose server channel went away; the
+                     * sipc_conn_t owner notices on its next send/pulse */
                     break;
                 default:
                     break;
@@ -129,8 +158,9 @@ int sipc_receive(sipc_chan_t *ch, void *buf, size_t len, sipc_msginfo_t *info, i
         size_t got = mi.msglen < sizeof ch->rx ? (size_t)mi.msglen : sizeof ch->rx;
         memcpy(buf, ch->rx.raw, got < len ? got : len);
         memset(info, 0, sizeof *info);
-        info->rcvid = rcvid;
+        info->rcvid = (sipc_rcvid_t)rcvid;
         info->len = (size_t)mi.srcmsglen;
+        info->pid = (int)mi.pid;
         return 0;
     }
 }
@@ -138,7 +168,10 @@ int sipc_receive(sipc_chan_t *ch, void *buf, size_t len, sipc_msginfo_t *info, i
 int sipc_reply(sipc_chan_t *ch, sipc_rcvid_t rcvid, int status, const void *msg, size_t len)
 {
     (void)ch;
-    int rc = status < 0 ? MsgError(rcvid, -status) : MsgReply(rcvid, status, msg, len);
+    /* MsgReply's status must not be negative (MsgSend_r would read it as an
+     * error): errors go through MsgError. */
+    int rc = status < 0 ? MsgError((rcvid_t)rcvid, -status)
+                        : MsgReply((rcvid_t)rcvid, (long)status, msg, len);
     return rc == -1 ? -errno : 0;
 }
 
@@ -155,6 +188,29 @@ int sipc_connect(const char *name, sipc_conn_t **out)
         return -ENOMEM;
     }
     c->coid = coid;
+    c->by_addr = 0;
+    *out = c;
+    return 0;
+}
+
+int sipc_connect_addr(const char *name, const sipc_addr_t *addr, sipc_conn_t **out)
+{
+    (void)name;
+    if (!addr || addr->pid <= 0 || addr->chid < 0)
+        return -EINVAL;
+    /* A pure kernel call: no message reaches the server, so this cannot
+     * block on it (name_open() could, through its connect exchange).
+     * QNX 8.0: the first argument is reserved and must be 0 (no node). */
+    int coid = ConnectAttach(0, (pid_t)addr->pid, addr->chid, _NTO_SIDE_CHANNEL, _NTO_COF_CLOEXEC);
+    if (coid == -1)
+        return -errno;
+    sipc_conn_t *c = calloc(1, sizeof *c);
+    if (!c) {
+        ConnectDetach(coid);
+        return -ENOMEM;
+    }
+    c->coid = coid;
+    c->by_addr = 1;
     *out = c;
     return 0;
 }
@@ -186,7 +242,10 @@ void sipc_disconnect(sipc_conn_t *c)
 {
     if (!c)
         return;
-    name_close(c->coid);
+    if (c->by_addr)
+        ConnectDetach(c->coid);
+    else
+        name_close(c->coid);
     free(c);
 }
 
@@ -198,6 +257,9 @@ int sipc_send(sipc_conn_t *c, const void *smsg, size_t slen, void *rmsg, size_t 
         /* applies to the very next blocking kernel call of this thread */
         TimerTimeout(CLOCK_MONOTONIC, _NTO_TIMEOUT_SEND | _NTO_TIMEOUT_REPLY, NULL, &ns, NULL);
     }
+    /* Note: on a name_attach() channel (_NTO_CHF_UNBLOCK) the REPLY part of
+     * this timeout only works if the server is alive to answer the unblock
+     * pulse. Never use sipc_send() towards a process that may hang. */
     long r = MsgSend(c->coid, smsg, slen, rmsg, rlen);
     if (r == -1)
         return -errno;
@@ -206,15 +268,16 @@ int sipc_send(sipc_conn_t *c, const void *smsg, size_t slen, void *rmsg, size_t 
 
 int sipc_send_pulse(sipc_conn_t *c, int code, int value)
 {
-    /* priority -1: deliver at the sending thread's priority */
-    return MsgSendPulse(c->coid, -1, code, value) == -1 ? -errno : 0;
+    /* priority -1: deliver at the sending thread's priority. Never blocks;
+     * EAGAIN if the kernel cannot queue it. value is a long in QNX 8.0. */
+    return MsgSendPulse(c->coid, -1, code, (long)value) == -1 ? -errno : 0;
 }
 
 int sipc_timer_create(sipc_chan_t *ch, int code, int value, sipc_timer_t **out)
 {
     if (ch->self_coid < 0) {
-        ch->self_coid = ConnectAttach(0 /* ND_LOCAL_NODE */, 0 /* this process */, ch->att->chid,
-                                      _NTO_SIDE_CHANNEL, 0);
+        /* reserved = 0 (QNX 8.0 has no node argument), pid 0 = this process */
+        ch->self_coid = ConnectAttach(0, 0, ch->att->chid, _NTO_SIDE_CHANNEL, _NTO_COF_CLOEXEC);
         if (ch->self_coid == -1) {
             ch->self_coid = -1;
             return -errno;

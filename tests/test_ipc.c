@@ -3,6 +3,7 @@
 #include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #include <unistd.h>
 
 #include "minitest.h"
@@ -11,7 +12,7 @@
 
 #define MS(x) ((int64_t)(x) * 1000000LL)
 
-enum { T_ECHO = 0x5400, T_ERR, T_SLOW, T_QUIT };
+enum { T_ECHO = 0x5400, T_ERR, T_SLOW, T_QUIT, T_DEFER };
 
 typedef struct {
     uint16_t type, sub;
@@ -20,6 +21,8 @@ typedef struct {
 } tmsg_t;
 
 static volatile int pulses_seen, last_pulse_value;
+static volatile sipc_rcvid_t deferred = -1;
+static volatile int deferred_pid;
 
 static void *server(void *arg)
 {
@@ -48,6 +51,10 @@ static void *server(void *arg)
         case T_SLOW:
             srt_sleep_ms(60);
             sipc_reply(ch, info.rcvid, 1, &m, sizeof m);
+            break;
+        case T_DEFER: /* hold the message unreplied; keep receiving */
+            deferred = info.rcvid;
+            deferred_pid = info.pid;
             break;
         case T_QUIT:
             sipc_reply(ch, info.rcvid, 0, NULL, 0);
@@ -84,13 +91,27 @@ static void test_send_receive_reply_pulse(void)
     CHECK_EQ_INT(pulses_seen, 10);
     CHECK_EQ_INT(last_pulse_value, 109);
 
-    /* reply timeout, then the late reply must not leak into the next send */
+    /* QNX _NTO_CHF_UNBLOCK semantics (name_attach channels): once the server
+     * has received the message, the client's timeout cannot unblock it on its
+     * own. A server stuck in its handler (60 ms here) keeps the client
+     * REPLY-blocked past its 10 ms timeout, and the client gets the reply. */
     m.type = T_SLOW;
     m.x = 1;
     int64_t t0 = srt_now_ns();
-    CHECK_EQ_INT(sipc_send(c, &m, sizeof m, &r, sizeof r, MS(10)), -ETIMEDOUT);
+    CHECK_EQ_INT(sipc_send(c, &m, sizeof m, &r, sizeof r, MS(10)), 1);
     int64_t dt = srt_now_ns() - t0;
-    CHECK(dt >= MS(10) && dt < MS(55));
+    CHECK(dt >= MS(55));
+
+    /* A live server that keeps receiving answers the unblock request
+     * (sipc_receive does MsgError(rcvid, ETIMEDOUT) on _PULSE_CODE_UNBLOCK):
+     * the client is released at its timeout. */
+    m.type = T_DEFER;
+    t0 = srt_now_ns();
+    CHECK_EQ_INT(sipc_send(c, &m, sizeof m, &r, sizeof r, MS(20)), -ETIMEDOUT);
+    dt = srt_now_ns() - t0;
+    CHECK(dt >= MS(20) && dt < MS(150));
+    CHECK(deferred >= 0);
+    CHECK_EQ_INT(deferred_pid, (int)getpid()); /* sender pid reported to the server */
     m.type = T_ECHO;
     m.x = 5;
     r.x = 0;
@@ -116,6 +137,79 @@ static void test_send_receive_reply_pulse(void)
     sipc_disconnect(c);
 
     CHECK(sipc_connect("t_nobody_home", &c) < 0);
+}
+
+/* A server that never receives (hung before MsgReceive): the client is only
+ * SEND-blocked, so its timeout applies normally; pulses never block at all. */
+static void test_hung_server_never_blocks_sender(void)
+{
+    sipc_chan_t *ch;
+    CHECK_EQ_INT(sipc_chan_create("t_hung", &ch), 0);
+    sipc_conn_t *c;
+    CHECK_EQ_INT(sipc_connect("t_hung", &c), 0);
+    tmsg_t m = {T_ECHO, 0, 1, ""}, r;
+    int64_t t0 = srt_now_ns();
+    CHECK_EQ_INT(sipc_send(c, &m, sizeof m, &r, sizeof r, MS(20)), -ETIMEDOUT);
+    int64_t dt = srt_now_ns() - t0;
+    CHECK(dt >= MS(20) && dt < MS(150));
+
+    /* flood pulses at a channel nobody drains: every call returns at once,
+     * with 0 or -EAGAIN once the queue is full, never blocking */
+    sipc_addr_t a;
+    sipc_chan_addr(ch, &a);
+    CHECK_EQ_INT(a.pid, (int)getpid());
+    sipc_conn_t *pc;
+    CHECK_EQ_INT(sipc_connect_addr("t_hung", &a, &pc), 0);
+    int ok = 0, again = 0, other = 0;
+    int64_t worst = 0;
+    for (int i = 0; i < 5000; i++) {
+        int64_t t = srt_now_ns();
+        int rc = sipc_send_pulse(pc, 5, i);
+        t = srt_now_ns() - t;
+        if (t > worst)
+            worst = t;
+        if (rc == 0)
+            ok++;
+        else if (rc == -EAGAIN)
+            again++;
+        else
+            other++;
+    }
+    printf("  5000 pulses to a hung server: %d queued, %d EAGAIN, worst call %.1f us\n", ok, again,
+           (double)worst / 1e3);
+    CHECK(ok > 0);
+    CHECK_EQ_INT(other, 0);
+    CHECK(worst < MS(20));
+
+    /* connect-by-address checks who owns the name */
+    sipc_addr_t wrong = {a.pid + 1, a.chid};
+    sipc_conn_t *wc = NULL;
+    CHECK(sipc_connect_addr("t_hung", &wrong, &wc) < 0);
+    sipc_disconnect(pc);
+    sipc_disconnect(c);
+    sipc_chan_destroy(ch);
+}
+
+static void *release_later(void *arg)
+{
+    srt_sleep_ms(60);
+    sipc_chan_destroy(arg);
+    return NULL;
+}
+
+/* A restarted server waits for its exiting predecessor to free the name. */
+static void test_chan_create_wait(void)
+{
+    sipc_chan_t *old, *nu = NULL;
+    CHECK_EQ_INT(sipc_chan_create("t_restart", &old), 0);
+    CHECK(sipc_chan_create_wait("t_restart", 20, &nu) != 0); /* live owner: refused */
+    pthread_t th;
+    pthread_create(&th, NULL, release_later, old);
+    int64_t t0 = srt_now_ns();
+    CHECK_EQ_INT(sipc_chan_create_wait("t_restart", 2000, &nu), 0);
+    CHECK(srt_now_ns() - t0 >= MS(50));
+    pthread_join(th, NULL);
+    sipc_chan_destroy(nu);
 }
 
 static void test_receive_timeout(void)
@@ -189,6 +283,8 @@ int main(void)
     setenv("SENTINEL_NS", ns, 1);
     RUN_TEST(test_send_receive_reply_pulse);
     RUN_TEST(test_receive_timeout);
+    RUN_TEST(test_hung_server_never_blocks_sender);
+    RUN_TEST(test_chan_create_wait);
     RUN_TEST(test_timer_pulses);
     TEST_MAIN_END("test_ipc");
 }

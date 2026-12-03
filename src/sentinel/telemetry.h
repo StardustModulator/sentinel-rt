@@ -27,10 +27,21 @@ typedef struct {
     bool nofly_enabled;
     double nofly_c[3], nofly_r, nofly_hold, nofly_warn, nofly_clearance;
     double q_min[SRT_NJ], q_max[SRT_NJ];
+    double q_warn_margin, q_estop_margin;
+    double teleop_th_ms[3]; /* warn, hold, stop */
+    double ctrl_th_ms[2];   /* warn, stop */
+    double qd_th[3];        /* warn, hold, estop (rad/s) */
     uint32_t overruns;
     double jitter_max_us;
     uint64_t ticks;
     uint32_t events;
+    /* command path */
+    bool brake;           /* simulated brake / safe-torque-off line asserted */
+    bool cmd_outstanding; /* a command is waiting for its ack */
+    double cmd_rtt_us;    /* latest command -> ack */
+    double ack_timeout_ms, keepalive_ms;
+    uint32_t escalations;
+    double loop_gap_max_ms; /* worst gap in the sentinel's own receive loop */
 } tel_snapshot_t;
 
 typedef struct {
@@ -41,6 +52,7 @@ typedef struct {
     double value;
     int cmd_mode; /* srt_arm_mode_t sent, -1 none */
     bool ack;
+    int ack_state;     /* srt_ack_state_t */
     double latency_us; /* detect -> arm acknowledged; -1 if no ack */
 } tel_event_t;
 

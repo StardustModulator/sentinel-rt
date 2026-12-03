@@ -6,17 +6,34 @@
  *
  *   pulse HB_TELEOP / HB_ARM  heartbeat -> re-arm that source's deadline timer
  *   pulse DEADLINE(src)       a deadline timer expired -> evaluate now
- *   pulse TICK                periodic: hysteresis recovery, telemetry, resync
+ *   pulse TICK                periodic: hysteresis recovery, keepalive, telemetry
+ *   pulse ARM_ACK             armsim's control loop applied command #seq
+ *   pulse ACK_DEADLINE        a command was not acknowledged in time -> escalate
  *   msg JOINT_STATE           evaluate geometric rules immediately
- *   msg CTRL / STATUS         operator commands (resmgr, sentinelctl)
+ *   msg CTRL / STATUS / EVENTS operator commands and queries (resmgr, sentinelctl)
  *
- * On every state transition it commands the arm (MsgSend, bounded by a
- * timeout) and records detection -> acknowledged latency for the event.
+ * The command path never blocks. Arm commands are pulses (MsgSendPulse never
+ * blocks the sender), sent over a connection made with ConnectAttach() from
+ * the address armsim publishes in its joint state (no message to armsim, so
+ * a hung armsim cannot stall even the reconnect). armsim's control loop
+ * answers with an ACK pulse once the command is in force; an ack-deadline
+ * timer bounds the wait. On a missed deadline, if armsim still exists but is
+ * not applying commands, the sentinel escalates: latch ESTOP (cause
+ * arm_no_ack), assert the brake line (simulated) and SIGKILL armsim. So the
+ * worst-case reaction to a wedged controller is bounded by the ack timeout
+ * (plus the keepalive period when nothing else is being commanded), and the
+ * sentinel's loop stays responsive throughout.
+ *
+ * Synchronous MsgSend is only used *towards* this process (joint state,
+ * operator commands): those clients may block on us, never the reverse.
  */
 #include <errno.h>
+#include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/types.h>
+#include <unistd.h>
 
 #include "arm_model.h"
 #include "sentinel_core.h"
@@ -27,6 +44,13 @@
 
 #define WHO "sentinel"
 #define LAT_KEEP 512
+#define EV_RING 256
+#define GAP_RING 32
+
+typedef struct {
+    srt_event_rec_t rec;
+    uint32_t cmd_seq; /* command whose ack completes this event, 0 none */
+} ev_slot_t;
 
 typedef struct {
     srt_cfg_t cfg;
@@ -41,20 +65,39 @@ typedef struct {
     srt_joint_state_msg_t js;
     bool js_valid;
 
+    /* command path to armsim: pulses only */
     sipc_conn_t *arm;
+    int arm_pid;           /* process behind s->arm, and the last-resort kill target */
     int64_t arm_retry_ns;
-    int64_t cmd_timeout_ns;
-    uint32_t cmd_seq;
-    int commanded; /* srt_arm_mode_t last acknowledged, -1 none */
-    int64_t last_cmd_ns;
+    int64_t ack_timeout_ns;
+    int64_t keepalive_ns;
+    bool kill_on_no_ack;
+    sipc_timer_t *ack_timer;
+    uint32_t cmd_seq;      /* last command sent */
+    int cmd_mode;          /* its mode */
+    int64_t cmd_t_ns;      /* when it was sent */
+    bool outstanding;      /* cmd_seq not acknowledged yet */
+    int64_t ack_due_ns;    /* when the outstanding command's ack is due */
+    uint32_t acked_seq;
+    int commanded;         /* mode acknowledged as in force, -1 unknown */
     int last_cmd_rc;
+    double cmd_rtt_us;     /* latest command -> ack time (incl. keepalives) */
+    bool brake;            /* simulated hardware brake / safe-torque-off line */
+    uint32_t escalations;
 
     srt_rule_result_t res[SRT_RULE_COUNT];
     srt_rule_t state_cause;
+    ev_slot_t ev[EV_RING];
     uint32_t nevents;
-    tel_event_t last_event;
     double lat[LAT_KEEP];
     uint32_t nlat;
+
+    /* supervisor loop health: gaps between receive wake-ups */
+    int64_t prev_wake_ns, gap_thresh_ns, gap_max_ns;
+    struct {
+        int64_t t_end_ns, gap_ns;
+    } gaps[GAP_RING];
+    uint32_t ngaps;
 
     tel_t *tel;
     uint64_t snap_seq;
@@ -81,83 +124,234 @@ static void evaluate_rules(sentinel_t *s, int64_t now)
     srt_rules_eval(&s->cfg, &in, s->res);
 }
 
-/* Command the arm; returns true when armsim acknowledged. */
-static bool command_arm(sentinel_t *s, srt_arm_mode_t mode, int64_t now)
+static ev_slot_t *ev_get(sentinel_t *s, uint32_t id)
 {
-    if (!s->arm) {
-        s->last_cmd_ns = now;
-        if (now < s->arm_retry_ns) { /* back-off window: don't extend it */
-            s->last_cmd_rc = -EAGAIN;
-            return false;
-        }
-        int crc = sipc_connect(SRT_NAME_ARMSIM, &s->arm);
-        if (crc != 0) {
-            s->arm = NULL;
-            s->last_cmd_rc = crc;
-            s->arm_retry_ns = now + 20 * SRT_NS_PER_MS;
-            return false;
-        }
+    if (id == 0 || id > s->nevents || s->nevents - id >= EV_RING)
+        return NULL;
+    return &s->ev[id % EV_RING];
+}
+
+static const char *ack_name(int a)
+{
+    static const char *n[] = {"pending", "ok", "unreachable", "superseded", "timeout", "none"};
+    return a >= 0 && a <= SRT_ACK_NONE ? n[a] : "?";
+}
+
+/* An event's command outcome is known: record, log and publish it. */
+static void ev_finish(sentinel_t *s, ev_slot_t *e, int ack, int64_t t_ack)
+{
+    srt_event_rec_t *r = &e->rec;
+    r->ack = (int16_t)ack;
+    r->latency_us = ack == SRT_ACK_OK ? (double)(t_ack - r->t_detect_ns) / 1e3 : -1.0;
+    e->cmd_seq = 0;
+    if (ack == SRT_ACK_OK)
+        s->lat[s->nlat++ % LAT_KEEP] = r->latency_us;
+
+    char late[48] = "";
+    if (r->t_deadline_ns > 0)
+        snprintf(late, sizeof late, " timer_late=%.1fus",
+                 (double)(r->t_detect_ns - r->t_deadline_ns) / 1e3);
+    const char *mode = r->cmd_mode >= 0 ? srt_arm_mode_name(r->cmd_mode) : "none";
+    if (ack == SRT_ACK_OK)
+        srt_log(WHO, "%s -> %s  cause=%s value=%.4g%s  cmd=%s ack in %.1fus%s",
+                srt_state_name((srt_state_t)r->from), srt_state_name((srt_state_t)r->to),
+                srt_rule_name((srt_rule_t)r->cause), r->value, srt_rule_unit((srt_rule_t)r->cause),
+                mode, r->latency_us, late);
+    else
+        srt_log(WHO, "%s -> %s  cause=%s value=%.4g%s  cmd=%s %s%s%s",
+                srt_state_name((srt_state_t)r->from), srt_state_name((srt_state_t)r->to),
+                srt_rule_name((srt_rule_t)r->cause), r->value, srt_rule_unit((srt_rule_t)r->cause),
+                mode,
+                ack == SRT_ACK_UNREACHABLE ? "NOT ACKED (armsim unreachable)"
+                : ack == SRT_ACK_TIMEOUT   ? "NOT ACKED (deadline missed)"
+                : ack == SRT_ACK_NONE      ? "(last resort: brake line + kill)"
+                                           : "superseded by a newer command",
+                late,
+                ack == SRT_ACK_UNREACHABLE && r->cmd_mode == SRT_ARM_STOP
+                    ? " -> brake line asserted (simulated)"
+                    : "");
+    if (s->tel) {
+        tel_event_t t;
+        memset(&t, 0, sizeof t);
+        t.id = r->id;
+        t.t_detect_ns = r->t_detect_ns;
+        t.t_deadline_ns = r->t_deadline_ns;
+        t.from = r->from;
+        t.to = r->to;
+        t.cause = r->cause;
+        t.value = r->value;
+        t.cmd_mode = r->cmd_mode;
+        t.ack = ack == SRT_ACK_OK;
+        t.ack_state = ack;
+        t.latency_us = r->latency_us;
+        tel_publish_event(s->tel, &t);
     }
-    srt_arm_cmd_msg_t m;
-    memset(&m, 0, sizeof m);
-    m.hdr.type = SRT_MSG_ARM_CMD;
-    m.seq = ++s->cmd_seq;
-    m.mode = mode;
-    m.t_sent_ns = now;
-    srt_arm_cmd_reply_t r;
-    int rc = sipc_send(s->arm, &m, sizeof m, &r, sizeof r, s->cmd_timeout_ns);
-    s->last_cmd_ns = now;
-    s->last_cmd_rc = rc;
-    if (rc < 0) {
-        if (rc != -ETIMEDOUT) {
-            sipc_disconnect(s->arm);
-            s->arm = NULL;
-            s->arm_retry_ns = now + 20 * SRT_NS_PER_MS;
-        }
+}
+
+static ev_slot_t *ev_new(sentinel_t *s, const srt_transition_t *tr, int64_t t_detect, int mode)
+{
+    ev_slot_t *e = &s->ev[++s->nevents % EV_RING];
+    memset(e, 0, sizeof *e);
+    e->rec.id = s->nevents;
+    e->rec.from = (int16_t)tr->from;
+    e->rec.to = (int16_t)tr->to;
+    e->rec.cause = (int16_t)tr->cause;
+    e->rec.ack = SRT_ACK_PENDING;
+    e->rec.cmd_mode = mode;
+    e->rec.value = tr->value;
+    e->rec.t_detect_ns = t_detect;
+    e->rec.t_deadline_ns = tr->deadline_ns;
+    e->rec.latency_us = -1;
+    s->state_cause = tr->cause;
+    return e;
+}
+
+/* ---------------------------- command path ---------------------------- */
+
+static void arm_drop(sentinel_t *s, int64_t now)
+{
+    if (s->arm)
+        sipc_disconnect(s->arm);
+    s->arm = NULL;
+    s->arm_retry_ns = now + 20 * SRT_NS_PER_MS;
+}
+
+/* Make sure we have a pulse connection to the armsim instance that sent the
+ * latest joint state. Never blocks (sipc_connect_addr). */
+static int arm_link(sentinel_t *s, int64_t now)
+{
+    if (!s->js_valid || s->js.arm_pid <= 0)
+        return -ENOTCONN; /* armsim has never reported in */
+    if (s->arm && s->arm_pid != s->js.arm_pid) {
+        arm_drop(s, now); /* a new armsim instance: reconnect, resync */
+        s->arm_retry_ns = 0;
         s->commanded = -1;
-        return false;
     }
-    s->commanded = mode;
-    return true;
+    if (s->arm)
+        return 0;
+    if (now < s->arm_retry_ns)
+        return -EAGAIN;
+    sipc_addr_t a = {s->js.arm_pid, s->js.arm_chid};
+    int rc = sipc_connect_addr(SRT_NAME_ARMSIM, &a, &s->arm);
+    if (rc != 0) {
+        s->arm = NULL;
+        s->arm_retry_ns = now + 20 * SRT_NS_PER_MS;
+        return rc;
+    }
+    s->arm_pid = s->js.arm_pid;
+    return 0;
+}
+
+/* Send `mode` as a pulse. 0: sent (ack expected, deadline armed);
+ * < 0: armsim unreachable (no ack will come). */
+static int send_cmd(sentinel_t *s, int mode, int64_t now)
+{
+    int rc = arm_link(s, now);
+    if (rc == 0) {
+        uint32_t seq = s->cmd_seq + 1;
+        rc = sipc_send_pulse(s->arm, SRT_PULSE_ARM_CMD, SRT_CMD_PACK(seq, mode));
+        if (rc == 0 || rc == -EAGAIN) {
+            /* EAGAIN: armsim's queue is full, i.e. it is not draining it.
+             * Treat as sent: the ack deadline will catch it. */
+            s->cmd_seq = seq;
+            s->cmd_mode = mode;
+            s->cmd_t_ns = now;
+            if (!s->outstanding) {
+                s->outstanding = true;
+                s->ack_due_ns = now + s->ack_timeout_ns;
+                sipc_timer_arm_abs(s->ack_timer, s->ack_due_ns, 0);
+            }
+            s->last_cmd_rc = rc;
+            return 0;
+        }
+        arm_drop(s, now);
+    }
+    s->last_cmd_rc = rc;
+    return rc;
 }
 
 static void on_transition(sentinel_t *s, const srt_transition_t *tr, int64_t t_detect)
 {
-    srt_arm_mode_t mode = srt_state_arm_mode(tr->to);
-    bool ack = command_arm(s, mode, t_detect);
-    int64_t t_ack = srt_now_ns();
+    int mode = srt_state_arm_mode(tr->to);
+    ev_slot_t *e = ev_new(s, tr, t_detect, mode);
+    if (send_cmd(s, mode, t_detect) == 0) {
+        e->cmd_seq = s->cmd_seq; /* completed by its ack, or by the deadline */
+        return;
+    }
+    if (mode == SRT_ARM_STOP)
+        s->brake = true; /* nobody to command: the brake line is the fallback */
+    ev_finish(s, e, SRT_ACK_UNREACHABLE, 0);
+}
 
-    tel_event_t e;
-    memset(&e, 0, sizeof e);
-    e.id = ++s->nevents;
-    e.t_detect_ns = t_detect;
-    e.t_deadline_ns = tr->deadline_ns;
-    e.from = tr->from;
-    e.to = tr->to;
-    e.cause = tr->cause;
-    e.value = tr->value;
-    e.cmd_mode = mode;
-    e.ack = ack;
-    e.latency_us = ack ? (double)(t_ack - t_detect) / 1e3 : -1.0;
-    s->state_cause = tr->cause;
-    s->last_event = e;
-    if (ack)
-        s->lat[s->nlat++ % LAT_KEEP] = e.latency_us;
-    if (s->tel)
-        tel_publish_event(s->tel, &e);
+static void finish_pending(sentinel_t *s, uint32_t upto_seq, uint32_t exact_seq, int ack_exact,
+                           int ack_older, int64_t now)
+{
+    uint32_t lo = s->nevents >= EV_RING ? s->nevents - EV_RING + 1 : 1;
+    for (uint32_t id = lo; id <= s->nevents; id++) {
+        ev_slot_t *e = ev_get(s, id);
+        if (!e || e->cmd_seq == 0 || e->cmd_seq > upto_seq)
+            continue;
+        ev_finish(s, e, e->cmd_seq == exact_seq ? ack_exact : ack_older, now);
+    }
+}
 
-    char late[48] = "";
-    if (e.t_deadline_ns > 0)
-        snprintf(late, sizeof late, " timer_late=%.1fus", (double)(t_detect - e.t_deadline_ns) / 1e3);
-    if (ack)
-        srt_log(WHO, "%s -> %s  cause=%s value=%.4g%s  cmd=%s ack in %.1fus%s",
-                srt_state_name(tr->from), srt_state_name(tr->to), srt_rule_name(tr->cause),
-                tr->value, srt_rule_unit(tr->cause), srt_arm_mode_name(mode), e.latency_us, late);
-    else
-        srt_log(WHO, "%s -> %s  cause=%s value=%.4g%s  cmd=%s NOT ACKED (%s)%s%s",
-                srt_state_name(tr->from), srt_state_name(tr->to), srt_rule_name(tr->cause),
-                tr->value, srt_rule_unit(tr->cause), srt_arm_mode_name(mode),
-                strerror(-s->last_cmd_rc), late, mode == SRT_ARM_STOP ? " -> brake line asserted (simulated)" : "");
+static void on_ack(sentinel_t *s, int value, int64_t now)
+{
+    uint32_t seq = SRT_CMD_SEQ(value);
+    if (!s->outstanding || seq <= s->acked_seq || seq > s->cmd_seq)
+        return; /* stale (an earlier instance, or already handled) */
+    s->acked_seq = seq;
+    s->commanded = SRT_CMD_MODE(value);
+    if (seq == s->cmd_seq)
+        s->cmd_rtt_us = (double)(now - s->cmd_t_ns) / 1e3;
+    finish_pending(s, seq, seq, SRT_ACK_OK, SRT_ACK_SUPERSEDED, now);
+    if (seq == s->cmd_seq) {
+        s->outstanding = false;
+        sipc_timer_arm_abs(s->ack_timer, 0, 0);
+    } else {
+        /* armsim is alive but the newest command is still in flight */
+        s->ack_due_ns = s->cmd_t_ns + s->ack_timeout_ns;
+        sipc_timer_arm_abs(s->ack_timer, s->ack_due_ns, 0);
+    }
+}
+
+static void on_ack_deadline(sentinel_t *s, int64_t now)
+{
+    if (!s->outstanding || now < s->ack_due_ns)
+        return; /* acked meanwhile, or a stale expiry */
+    s->outstanding = false;
+    /* Is armsim still there? A pulse to a dead process fails at once; then
+     * the controller is simply gone and the heartbeat rule owns the reaction
+     * (SAFE_STOP). If the pulse goes through, armsim exists but does not
+     * apply commands: that is the wedge the escalation is for. */
+    int rc = s->arm ? sipc_send_pulse(s->arm, SRT_PULSE_ARM_CMD, SRT_CMD_PACK(s->cmd_seq, s->cmd_mode))
+                    : -ENOTCONN;
+    if (rc != 0 && rc != -EAGAIN) {
+        arm_drop(s, now);
+        finish_pending(s, s->cmd_seq, 0, SRT_ACK_UNREACHABLE, SRT_ACK_UNREACHABLE, now);
+        if (s->sm.state >= SRT_ST_SAFE_STOP)
+            s->brake = true;
+        return;
+    }
+    double waited_ms = (double)(now - s->cmd_t_ns) / 1e6;
+    finish_pending(s, s->cmd_seq, 0, SRT_ACK_TIMEOUT, SRT_ACK_TIMEOUT, now);
+    s->escalations++;
+    s->brake = true;
+    int killed = 0, pid = s->arm_pid;
+    if (s->kill_on_no_ack && pid > 1 && pid != (int)getpid())
+        killed = kill((pid_t)pid, SIGKILL) == 0;
+    srt_log(WHO, "ESCALATION: armsim (pid %d) did not apply command #%u (%s) within %.1f ms: "
+                 "brake line asserted%s",
+            pid, s->cmd_seq, srt_arm_mode_name(s->cmd_mode), waited_ms,
+            killed ? ", armsim killed (SIGKILL)" : s->kill_on_no_ack ? ", kill FAILED" : "");
+    arm_drop(s, now);
+    s->commanded = -1;
+    srt_transition_t tr = srt_sm_force(&s->sm, SRT_ST_ESTOP, SRT_RULE_CMD_ACK, waited_ms, now);
+    if (tr.changed) {
+        tr.deadline_ns = s->ack_due_ns;
+        ev_slot_t *e = ev_new(s, &tr, now, SRT_ARM_STOP);
+        ev_finish(s, e, SRT_ACK_NONE, now);
+    }
 }
 
 static void evaluate(sentinel_t *s, int64_t now)
@@ -220,8 +414,8 @@ static void build_snapshot(sentinel_t *s, int64_t now, tel_snapshot_t *o)
         o->rule_level[i] = s->res[i].level;
     if (s->sm.manual_hold)
         o->rule_level[SRT_RULE_OPERATOR] = SRT_ST_HOLD;
-    if (s->sm.latched_cause == SRT_RULE_OPERATOR)
-        o->rule_level[SRT_RULE_OPERATOR] = s->sm.latched;
+    if (s->sm.latched_cause == SRT_RULE_OPERATOR || s->sm.latched_cause == SRT_RULE_CMD_ACK)
+        o->rule_level[s->sm.latched_cause] = s->sm.latched;
     o->nofly_enabled = s->cfg.nofly_enabled;
     memcpy(o->nofly_c, s->cfg.nofly_c, sizeof o->nofly_c);
     o->nofly_r = s->cfg.nofly_r;
@@ -230,10 +424,27 @@ static void build_snapshot(sentinel_t *s, int64_t now, tel_snapshot_t *o)
     o->nofly_clearance = srt_nofly_clearance(&s->cfg, o->q);
     memcpy(o->q_min, s->cfg.q_min, sizeof o->q_min);
     memcpy(o->q_max, s->cfg.q_max, sizeof o->q_max);
+    o->q_warn_margin = s->cfg.q_warn_margin;
+    o->q_estop_margin = s->cfg.q_estop_margin;
+    o->teleop_th_ms[0] = (double)s->cfg.teleop_warn_ns / 1e6;
+    o->teleop_th_ms[1] = (double)s->cfg.teleop_hold_ns / 1e6;
+    o->teleop_th_ms[2] = (double)s->cfg.teleop_stop_ns / 1e6;
+    o->ctrl_th_ms[0] = (double)s->cfg.ctrl_warn_ns / 1e6;
+    o->ctrl_th_ms[1] = (double)s->cfg.ctrl_stop_ns / 1e6;
+    o->qd_th[0] = s->cfg.qd_warn;
+    o->qd_th[1] = s->cfg.qd_hold;
+    o->qd_th[2] = s->cfg.qd_estop;
     o->overruns = s->js.overruns;
     o->jitter_max_us = (double)s->js.jitter_max_ns / 1e3;
     o->ticks = s->js.ticks;
     o->events = s->nevents;
+    o->brake = s->brake;
+    o->cmd_outstanding = s->outstanding;
+    o->cmd_rtt_us = s->cmd_rtt_us;
+    o->ack_timeout_ms = (double)s->ack_timeout_ns / 1e6;
+    o->keepalive_ms = (double)s->keepalive_ns / 1e6;
+    o->escalations = s->escalations;
+    o->loop_gap_max_ms = (double)s->gap_max_ns / 1e6;
 }
 
 static void build_status(sentinel_t *s, int64_t now, srt_status_reply_t *r)
@@ -249,13 +460,19 @@ static void build_status(sentinel_t *s, int64_t now, srt_status_reply_t *r)
     double p50, p99, mx;
     uint32_t n;
     lat_stats(s, &p50, &p99, &mx, &n);
-    const tel_event_t *e = &s->last_event;
-    char last[160] = "none";
-    if (s->nevents)
-        snprintf(last, sizeof last, "#%u %s->%s cause=%s value=%.4g%s latency_us=%.1f", e->id,
-                 srt_state_name((srt_state_t)e->from), srt_state_name((srt_state_t)e->to),
-                 srt_rule_name((srt_rule_t)e->cause), e->value,
-                 srt_rule_unit((srt_rule_t)e->cause), e->latency_us);
+    char last[200] = "none";
+    ev_slot_t *e = ev_get(s, s->nevents);
+    if (e)
+        snprintf(last, sizeof last, "#%u %s->%s cause=%s value=%.4g%s ack=%s latency_us=%.1f",
+                 e->rec.id, srt_state_name((srt_state_t)e->rec.from),
+                 srt_state_name((srt_state_t)e->rec.to), srt_rule_name((srt_rule_t)e->rec.cause),
+                 e->rec.value, srt_rule_unit((srt_rule_t)e->rec.cause), ack_name(e->rec.ack),
+                 e->rec.latency_us);
+    char link[64];
+    if (s->arm)
+        snprintf(link, sizeof link, "connected (pid %d)", s->arm_pid);
+    else
+        snprintf(link, sizeof link, "none");
     snprintf(r->text, sizeof r->text,
              "state: %s\n"
              "cause: %s\n"
@@ -263,15 +480,20 @@ static void build_status(sentinel_t *s, int64_t now, srt_status_reply_t *r)
              "latched: %s (%s)\n"
              "manual_hold: %s\n"
              "reset_grace: %s\n"
+             "brake_line: %s\n"
              "uptime_s: %.1f\n"
              "teleop_age_ms: %.2f\n"
              "ctrl_age_ms: %.2f\n"
-             "arm_mode: %s (commanded %s)\n"
+             "arm_mode: %s (acknowledged %s)\n"
+             "arm_link: %s\n"
+             "cmd: #%u %s %s, last ack rtt %.1f us, ack timeout %.0f ms, keepalive %.0f ms\n"
+             "escalations: %u\n"
              "q_rad: %.3f %.3f %.3f\n"
              "tip_m: %.3f %.3f %.3f\n"
              "nofly_clearance_m: %.4f\n"
              "arm_overruns: %u\n"
              "arm_jitter_max_us: %.1f\n"
+             "supervisor_loop_gap_max_ms: %.1f\n"
              "events: %u\n"
              "last_event: %s\n"
              "reaction_latency_us: n=%u p50=%.1f p99=%.1f max=%.1f\n",
@@ -279,23 +501,55 @@ static void build_status(sentinel_t *s, int64_t now, srt_status_reply_t *r)
              srt_state_name((srt_state_t)r->demand), srt_rule_name(dc),
              srt_state_name(s->sm.latched), srt_rule_name(s->sm.latched_cause),
              s->sm.manual_hold ? "yes" : "no", srt_sm_in_grace(&s->sm, now) ? "active" : "no",
-             (double)(now - s->t_start) / 1e9, age_ms(s, SRT_SRC_TELEOP, now),
-             age_ms(s, SRT_SRC_CTRL, now), s->js_valid ? srt_arm_mode_name(s->js.arm_mode) : "UNKNOWN",
-             s->commanded >= 0 ? srt_arm_mode_name(s->commanded) : "none", s->js.q[0], s->js.q[1],
-             s->js.q[2], p.tip[0], p.tip[1], p.tip[2], srt_nofly_clearance(&s->cfg, s->js.q),
-             s->js.overruns, (double)s->js.jitter_max_ns / 1e3, s->nevents, last, n, p50, p99, mx);
+             s->brake ? "ASSERTED" : "released", (double)(now - s->t_start) / 1e9,
+             age_ms(s, SRT_SRC_TELEOP, now), age_ms(s, SRT_SRC_CTRL, now),
+             s->js_valid ? srt_arm_mode_name(s->js.arm_mode) : "UNKNOWN",
+             s->commanded >= 0 ? srt_arm_mode_name(s->commanded) : "none", link, s->cmd_seq,
+             s->cmd_seq ? srt_arm_mode_name(s->cmd_mode) : "-",
+             s->outstanding ? "OUTSTANDING" : "acked", s->cmd_rtt_us,
+             (double)s->ack_timeout_ns / 1e6, (double)s->keepalive_ns / 1e6, s->escalations,
+             s->js.q[0], s->js.q[1], s->js.q[2], p.tip[0], p.tip[1], p.tip[2],
+             srt_nofly_clearance(&s->cfg, s->js.q), s->js.overruns,
+             (double)s->js.jitter_max_ns / 1e3, (double)s->gap_max_ns / 1e6, s->nevents, last, n,
+             p50, p99, mx);
+}
+
+static void build_events(sentinel_t *s, const srt_events_req_t *q, int64_t now,
+                         srt_events_reply_t *r)
+{
+    memset(r, 0, sizeof *r);
+    r->last_id = s->nevents;
+    r->t_now_ns = now;
+    r->state = s->sm.state;
+    uint32_t lo = s->nevents >= EV_RING ? s->nevents - EV_RING + 1 : 1;
+    if (q->since_id + 1 > lo)
+        lo = q->since_id + 1;
+    for (uint32_t id = lo; id <= s->nevents && r->n < SRT_EVENTS_MAX; id++) {
+        ev_slot_t *e = ev_get(s, id);
+        if (e)
+            r->ev[r->n++] = e->rec;
+    }
+    uint32_t k = s->ngaps < GAP_RING ? s->ngaps : GAP_RING;
+    for (uint32_t i = 0; i < k; i++)
+        if (s->gaps[i].t_end_ns >= q->since_t_ns && s->gaps[i].gap_ns > r->loop_gap_max_ns)
+            r->loop_gap_max_ns = s->gaps[i].gap_ns;
 }
 
 static void on_tick(sentinel_t *s, int64_t now)
 {
     evaluate(s, now);
-    /* resync: armsim restarted or drifted from what we commanded */
-    srt_arm_mode_t want = srt_state_arm_mode(s->sm.state);
-    bool mismatch = s->commanded != (int)want ||
-                    (s->js_valid && s->js.arm_mode != (int32_t)want &&
-                     now - s->js.t_ns < 20 * SRT_NS_PER_MS);
-    if (mismatch && now - s->last_cmd_ns > 50 * SRT_NS_PER_MS && s->seen[SRT_SRC_CTRL])
-        command_arm(s, want, now);
+    /* Keep the command path proven: re-assert the wanted mode when armsim
+     * reports something else (e.g. it restarted), and as a keepalive, so a
+     * wedged armsim is caught within keepalive + ack timeout even when no
+     * transition happens. Only one command is ever outstanding here. */
+    if (s->js_valid && !s->outstanding && s->seen[SRT_SRC_CTRL]) {
+        int want = srt_state_arm_mode(s->sm.state);
+        bool fresh = now - s->js.t_ns < 20 * SRT_NS_PER_MS;
+        bool mismatch = s->commanded != want || (fresh && s->js.arm_mode != want);
+        int64_t since = now - s->cmd_t_ns;
+        if ((mismatch && since > 50 * SRT_NS_PER_MS) || (s->keepalive_ns > 0 && since >= s->keepalive_ns))
+            send_cmd(s, want, now);
+    }
     if (s->tel) {
         static int64_t next_pub;
         if (now >= next_pub) {
@@ -313,6 +567,8 @@ static void on_message(sentinel_t *s, const void *buf, const sipc_msginfo_t *inf
     switch (h->type) {
     case SRT_MSG_JOINT_STATE: {
         memcpy(&s->js, buf, sizeof s->js);
+        if (info->pid > 0)
+            s->js.arm_pid = info->pid; /* trust the kernel over the payload */
         s->js_valid = true;
         sipc_reply(s->ch, info->rcvid, 0, NULL, 0);
         evaluate(s, now);
@@ -325,9 +581,12 @@ static void on_message(sentinel_t *s, const void *buf, const sipc_msginfo_t *inf
         srt_transition_t tr = srt_sm_command(&s->sm, &s->cfg, (srt_cmd_t)m->cmd, s->res, now, &err);
         if (tr.changed)
             on_transition(s, &tr, now);
-        if (m->cmd == SRT_CMD_RESET)
-            srt_log(WHO, "operator RESET %s", err ? "refused: a stop-level condition is still active"
-                                                    : "accepted");
+        if (m->cmd == SRT_CMD_RESET) {
+            if (!err)
+                s->brake = false;
+            srt_log(WHO, "operator RESET %s",
+                    err ? "refused: a stop-level condition is still active" : "accepted");
+        }
         static srt_status_reply_t r;
         build_status(s, srt_now_ns(), &r);
         r.result = err;
@@ -337,6 +596,12 @@ static void on_message(sentinel_t *s, const void *buf, const sipc_msginfo_t *inf
     case SRT_MSG_STATUS: {
         static srt_status_reply_t r;
         build_status(s, now, &r);
+        sipc_reply(s->ch, info->rcvid, 0, &r, sizeof r);
+        break;
+    }
+    case SRT_MSG_EVENTS: {
+        static srt_events_reply_t r;
+        build_events(s, buf, now, &r);
         sipc_reply(s->ch, info->rcvid, 0, &r, sizeof r);
         break;
     }
@@ -359,7 +624,10 @@ static void usage(void)
             "  --teleop-warn-ms/--teleop-hold-ms/--teleop-stop-ms N   (25/50/1000)\n"
             "  --ctrl-warn-ms/--ctrl-stop-ms N                         (5/25)\n"
             "  --degraded-recover-ms/--hold-recover-ms/--reset-grace-ms N (100/250/1500)\n"
-            "  --cmd-timeout-us N      arm command send+reply timeout (default 2000)\n"
+            "  --ack-timeout-ms N      arm command must be in force within N ms, else\n"
+            "                          ESTOP + brake + kill armsim (default 10)\n"
+            "  --keepalive-ms N        re-assert the arm mode every N ms (default 100, 0 = off)\n"
+            "  --no-kill               on a missed ack, do not SIGKILL armsim\n"
             "  --nofly X,Y,Z,R         no-fly sphere (default 0.45,0,0.10,0.04)\n"
             "  --no-nofly              disable the no-fly rule\n"
             "  --duration-s N          exit after N seconds (tests)\n"
@@ -373,7 +641,9 @@ int main(int argc, char **argv)
     srt_cfg_default(&s->cfg);
     s->commanded = -1;
     s->state_cause = SRT_RULE_NONE;
-    s->cmd_timeout_ns = 2000 * SRT_NS_PER_US;
+    s->ack_timeout_ns = 10 * SRT_NS_PER_MS;
+    s->keepalive_ns = 100 * SRT_NS_PER_MS;
+    s->kill_on_no_ack = true;
     const char *dests[TEL_MAX_DEST];
     int ndest = 0;
     bool no_tel = false;
@@ -417,8 +687,12 @@ int main(int argc, char **argv)
         MSOPT("--degraded-recover-ms", degraded_recover_ns)
         MSOPT("--hold-recover-ms", hold_recover_ns)
         MSOPT("--reset-grace-ms", reset_grace_ns)
-        if (OPT("--cmd-timeout-us")) {
-            s->cmd_timeout_ns = (int64_t)atoi(v) * SRT_NS_PER_US;
+        if (OPT("--ack-timeout-ms")) {
+            s->ack_timeout_ns = (int64_t)(atoi(v) > 0 ? atoi(v) : 10) * SRT_NS_PER_MS;
+            continue;
+        }
+        if (OPT("--keepalive-ms")) {
+            s->keepalive_ns = (int64_t)(atoi(v) > 0 ? atoi(v) : 0) * SRT_NS_PER_MS;
             continue;
         }
         if (OPT("--nofly")) {
@@ -437,6 +711,10 @@ int main(int argc, char **argv)
         }
         if (strcmp(a, "--no-nofly") == 0) {
             s->cfg.nofly_enabled = false;
+            continue;
+        }
+        if (strcmp(a, "--no-kill") == 0) {
+            s->kill_on_no_ack = false;
             continue;
         }
         if (strcmp(a, "--quiet") == 0) {
@@ -464,8 +742,13 @@ int main(int argc, char **argv)
             srt_log(WHO, "timer_create failed");
             return 1;
         }
+    if (sipc_timer_create(s->ch, SRT_PULSE_ACK_DEADLINE, 0, &s->ack_timer) != 0 ||
+        sipc_timer_create(s->ch, SRT_PULSE_TICK, 0, &s->tick) != 0) {
+        srt_log(WHO, "timer_create failed");
+        return 1;
+    }
     s->tick_ns = (int64_t)tick_ms * SRT_NS_PER_MS;
-    sipc_timer_create(s->ch, SRT_PULSE_TICK, 0, &s->tick);
+    s->gap_thresh_ns = 4 * s->tick_ns > 20 * SRT_NS_PER_MS ? 4 * s->tick_ns : 20 * SRT_NS_PER_MS;
     s->t_start = srt_now_ns();
     sipc_timer_arm_abs(s->tick, s->t_start + s->tick_ns, s->tick_ns);
 
@@ -474,7 +757,9 @@ int main(int argc, char **argv)
     srt_pidfile_write("sentinel");
     srt_sm_init(&s->sm, SRT_ST_HOLD, s->t_start);
     evaluate_rules(s, s->t_start);
-    srt_log(WHO, "up: state HOLD until teleop and controller heartbeats arrive (ns=%s)", srt_ns());
+    srt_log(WHO, "up: state HOLD until teleop and controller heartbeats arrive (ns=%s, "
+                 "ack timeout %.0f ms, keepalive %.0f ms)",
+            srt_ns(), (double)s->ack_timeout_ns / 1e6, (double)s->keepalive_ns / 1e6);
 
     int64_t end = duration_s > 0 ? s->t_start + (int64_t)(duration_s * 1e9) : 0;
     union {
@@ -485,6 +770,15 @@ int main(int argc, char **argv)
         sipc_msginfo_t info;
         rc = sipc_receive(s->ch, &buf, sizeof buf, &info, 200 * SRT_NS_PER_MS);
         int64_t now = srt_now_ns();
+        if (s->prev_wake_ns && now - s->prev_wake_ns > s->gap_thresh_ns) {
+            /* we were not scheduled (or the host stalled): record it */
+            int64_t gap = now - s->prev_wake_ns;
+            s->gaps[s->ngaps++ % GAP_RING].t_end_ns = now;
+            s->gaps[(s->ngaps - 1) % GAP_RING].gap_ns = gap;
+            if (gap > s->gap_max_ns)
+                s->gap_max_ns = gap;
+        }
+        s->prev_wake_ns = now;
         if (end && now >= end)
             break;
         if (rc != 0)
@@ -505,6 +799,12 @@ int main(int argc, char **argv)
             if (info.value >= 0 && info.value < SRT_SRC_COUNT)
                 arm_deadline(s, (srt_source_t)info.value, now);
             break;
+        case SRT_PULSE_ARM_ACK:
+            on_ack(s, info.value, now);
+            break;
+        case SRT_PULSE_ACK_DEADLINE:
+            on_ack_deadline(s, now);
+            break;
         case SRT_PULSE_TICK:
             on_tick(s, now);
             break;
@@ -513,10 +813,11 @@ int main(int argc, char **argv)
         }
     }
 
-    srt_log(WHO, "exiting (%u events)", s->nevents);
+    srt_log(WHO, "exiting (%u events, %u escalations)", s->nevents, s->escalations);
     tel_stop(s->tel);
     for (int i = 0; i < SRT_SRC_COUNT; i++)
         sipc_timer_destroy(s->deadline[i]);
+    sipc_timer_destroy(s->ack_timer);
     sipc_timer_destroy(s->tick);
     sipc_chan_destroy(s->ch);
     if (s->arm)

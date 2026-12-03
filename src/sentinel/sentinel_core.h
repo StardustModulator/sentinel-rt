@@ -49,6 +49,7 @@ typedef enum {
     SRT_RULE_JOINT_LIMIT,
     SRT_RULE_JOINT_VELOCITY,
     SRT_RULE_NOFLY,
+    SRT_RULE_CMD_ACK,  /* pseudo-rule: armsim did not acknowledge a command in time */
     SRT_RULE_OPERATOR, /* pseudo-rule: operator commands (estop / hold) */
     SRT_RULE_COUNT,
     SRT_RULE_NONE = -1
@@ -136,6 +137,10 @@ void srt_sm_init(srt_sm_t *sm, srt_state_t initial, int64_t now_ns);
 bool srt_sm_in_grace(const srt_sm_t *sm, int64_t now_ns);
 srt_transition_t srt_sm_step(srt_sm_t *sm, const srt_cfg_t *cfg,
                              const srt_rule_result_t res[SRT_RULE_COUNT], int64_t now_ns);
+/* Event-driven escalation outside the periodic rules (e.g. a missed command
+ * ack): latch `level` with `cause` and enter it now if it is more severe. */
+srt_transition_t srt_sm_force(srt_sm_t *sm, srt_state_t level, srt_rule_t cause, double value,
+                              int64_t now_ns);
 /* Operator command. res = current rule results (used to vet RESET).
  * *err = 0, or -EBUSY when RESET is refused. */
 srt_transition_t srt_sm_command(srt_sm_t *sm, const srt_cfg_t *cfg, srt_cmd_t cmd,
