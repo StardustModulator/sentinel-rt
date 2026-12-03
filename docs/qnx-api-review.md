@@ -6,7 +6,7 @@ changed.
 
 > **Still no QNX build.** No QNX SDP or `qcc` was available. What exists is `make qnx-check`:
 > `gcc -fsyntax-only -D__QNXNTO__` of every source the QNX build compiles, against stub
-> headers (`build-tools/qnxstub/`). Their **prototypes** are transcribed from the pages below;
+> headers (`tools/qnxstub/`). Their **prototypes** are transcribed from the pages below;
 > their struct layouts and constant values are placeholders. It catches signature mismatches
 > (it found one, `msglen` signedness). It does **not** replace a `qcc` build against the
 > SDP headers, linking, or running on the target.

@@ -7,7 +7,7 @@
 #                         (source ~/qnx800/qnxsdp-env.sh first; see qnx/README.md)
 #   make qnx-check        NOT a QNX build: gcc -fsyntax-only -D__QNXNTO__ of every
 #                         QNX source against stub headers whose prototypes are
-#                         transcribed from the QNX 8.0 docs (build-tools/qnxstub)
+#                         transcribed from the QNX 8.0 docs (tools/qnxstub)
 #   make clean
 
 TARGET ?= host
@@ -138,7 +138,7 @@ QNX_CHECK_SRC := src/common/srt_util.c src/common/arm_model.c src/common/sipc_qn
 qnx-check:
 	@for f in $(QNX_CHECK_SRC); do \
 	  gcc -fsyntax-only -std=c11 -Wall -Wextra -Werror -D__QNXNTO__ -D_GNU_SOURCE \
-	      -Ibuild-tools/qnxstub -Isrc/common -Isrc/sentinel -Isrc/armsim -Isrc/teleop $$f || exit 1; \
+	      -Itools/qnxstub -Isrc/common -Isrc/sentinel -Isrc/armsim -Isrc/teleop $$f || exit 1; \
 	done; echo "qnx-check: $(words $(QNX_CHECK_SRC)) files OK against the QNX 8.0 stub prototypes (not a qcc build)"
 
 clean:
