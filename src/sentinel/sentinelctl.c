@@ -379,8 +379,54 @@ int main(int argc, char **argv)
 {
     if (argc < 2) {
         fprintf(stderr, "usage: sentinelctl status|state|estop|reset|hold|wait STATE [MS]|mark|"
-                        "events [ID]|expect SEQ ...\n");
+                        "events [ID]|expect SEQ ...\n"
+                        "       sentinelctl scenario ID TITLE [CAPTION] [--profile NAME] "
+                        "[--bound-us N] | scenario --end | step CAPTION\n");
         return 2;
+    }
+    if (strcmp(argv[1], "scenario") == 0 || strcmp(argv[1], "step") == 0) {
+        /* annotations for the telemetry / dashboard (informational only) */
+        srt_note_msg_t m;
+        memset(&m, 0, sizeof m);
+        const char *pos[3] = {NULL, NULL, NULL};
+        int npos = 0;
+        bool end = false;
+        for (int i = 2; i < argc; i++) {
+            if (strcmp(argv[i], "--end") == 0)
+                end = true;
+            else if (strcmp(argv[i], "--profile") == 0 && i + 1 < argc)
+                snprintf(m.profile, sizeof m.profile, "%s", argv[++i]);
+            else if (strcmp(argv[i], "--bound-us") == 0 && i + 1 < argc)
+                m.bound_us = atoi(argv[++i]);
+            else if (npos < 3)
+                pos[npos++] = argv[i];
+        }
+        if (strcmp(argv[1], "step") == 0) {
+            if (npos < 1) {
+                fprintf(stderr, "usage: sentinelctl step CAPTION\n");
+                return 2;
+            }
+            m.kind = SRT_NOTE_STEP;
+            snprintf(m.text, sizeof m.text, "%s", pos[0]);
+        } else {
+            if (!end && npos < 2) {
+                fprintf(stderr, "usage: sentinelctl scenario ID TITLE [CAPTION] [--profile NAME] "
+                                "[--bound-us N] | scenario --end\n");
+                return 2;
+            }
+            m.kind = SRT_NOTE_SCENARIO;
+            if (!end) {
+                snprintf(m.id, sizeof m.id, "%s", pos[0]);
+                snprintf(m.title, sizeof m.title, "%s", pos[1]);
+                snprintf(m.text, sizeof m.text, "%s", npos > 2 ? pos[2] : "");
+            }
+        }
+        int rc = ctl_note(&m, 500);
+        if (rc != 0) {
+            fprintf(stderr, "sentinelctl: sentinel unreachable: %s\n", strerror(-rc));
+            return 1;
+        }
+        return 0;
     }
     srt_status_reply_t r;
     if (strcmp(argv[1], "wait") == 0 && argc >= 3) {

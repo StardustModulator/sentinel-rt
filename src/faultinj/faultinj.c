@@ -31,6 +31,7 @@
 #include <string.h>
 #include <sys/types.h>
 
+#include "ctl_client.h"
 #include "sentinel_ipc.h"
 #include "srt_types.h"
 #include "srt_util.h"
@@ -167,7 +168,10 @@ static void usage(void)
             "       faultinj freeze MS | wedge [--for MS(0=forever)] | clear\n"
             "       faultinj hog [--threads N(2)] [--prio P(55)] [--for MS(3000)]\n"
             "       faultinj kill armsim|teleop|sentinel|sentinel-dev|PID\n"
-            "                [--term | --stop | --cont] [--nowait] [--wait-ms MS(3000)]\n");
+            "                [--term | --stop | --cont] [--nowait] [--wait-ms MS(3000)]\n"
+            "  Every command but 'clear' first tells the sentinel what is being injected\n"
+            "  (a marker for its telemetry / the dashboard; best effort, 50 ms max).\n"
+            "  --no-mark skips that.\n");
 }
 
 int main(int argc, char **argv)
@@ -179,6 +183,23 @@ int main(int argc, char **argv)
     const char *cmd = argv[1];
     const char *arg = argc > 2 ? argv[2] : NULL;
     int dur = atoi(opt(argc, argv, "--for", "0"));
+
+    /* fault marker for the dashboard timeline: best effort, never blocks long */
+    bool mark = strcmp(cmd, "clear") != 0;
+    char what[240] = "";
+    size_t off = 0;
+    for (int i = 1; i < argc; i++) {
+        if (strcmp(argv[i], "--no-mark") == 0) {
+            mark = false;
+            continue;
+        }
+        int w = snprintf(what + off, sizeof what - off, "%s%s", off ? " " : "", argv[i]);
+        if (w < 0 || (size_t)w >= sizeof what - off)
+            break;
+        off += (size_t)w;
+    }
+    if (mark)
+        (void)ctl_note_fault(what, 50);
 
     if (strcmp(cmd, "stall") == 0 && arg)
         return teleop_fault(atoi(arg), -1, -1, 0, 0);

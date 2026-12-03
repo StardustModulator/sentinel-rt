@@ -62,12 +62,13 @@ T_IPC_OBJ   := $(patsubst %.c,$(OBJ)/%.o,tests/test_ipc.c)
 T_KIN_OBJ   := $(patsubst %.c,$(OBJ)/%.o,tests/test_kin.c src/teleop/trajectory.c)
 T_ARM_OBJ   := $(patsubst %.c,$(OBJ)/%.o,tests/test_arm.c src/armsim/arm_dyn.c)
 T_INTEG_OBJ := $(patsubst %.c,$(OBJ)/%.o,tests/test_integration.c)
+T_TEL_OBJ   := $(patsubst %.c,$(OBJ)/%.o,tests/test_tel.c src/sentinel/telemetry.c)
 
 PROGS := sentinel sentinelctl armsim teleop faultinj sentinel-dev latbench
-TESTS := test_core test_ipc test_kin test_arm test_integration
+TESTS := test_core test_ipc test_kin test_arm test_tel test_integration
 ALL_OBJ := $(LIB_OBJ) $(SENTINEL_OBJ) $(CTL_OBJ) $(ARMSIM_OBJ) $(TELEOP_OBJ) $(FAULTINJ_OBJ) \
            $(DEV_OBJ) $(BENCH_OBJ) $(T_CORE_OBJ) $(T_IPC_OBJ) $(T_KIN_OBJ) $(T_ARM_OBJ) \
-           $(T_INTEG_OBJ)
+           $(T_INTEG_OBJ) $(T_TEL_OBJ)
 
 .PHONY: all clean test unit integration bench qnx-check
 
@@ -103,6 +104,8 @@ $(BIN)/test_arm: $(T_ARM_OBJ) $(LIB_OBJ)
 	$(LINK)
 $(BIN)/test_integration: $(T_INTEG_OBJ) $(LIB_OBJ)
 	$(LINK)
+$(BIN)/test_tel: $(T_TEL_OBJ) $(LIB_OBJ)
+	$(LINK)
 
 ifeq ($(TARGET),qnx)
 test unit integration bench:
@@ -115,6 +118,8 @@ unit: all
 	$(BIN)/test_ipc
 	$(BIN)/test_kin
 	$(BIN)/test_arm
+	$(BIN)/test_tel
+	$(BIN)/test_tel --dump | python3 -c 'import json,sys; n=sum(1 for l in sys.stdin if json.loads(l)); print("test_tel: %d dumped lines parse as JSON" % n)'
 
 integration: all
 	$(BIN)/test_integration $(BIN)

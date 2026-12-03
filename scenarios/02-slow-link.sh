@@ -1,4 +1,5 @@
 # TITLE: Slow link: +30 ms latency on every teleop cycle for 2 s
+# CAPTION: Every operator command arrives 30 ms late: the arm is slowed (DEGRADED), never stopped.
 # EXPECT: DEGRADED:teleop_stale (repeatedly, never HOLD or worse) -> RUN after the window
 # BOUND: first DEGRADED within 25 ms + 30 ms of added delay; nothing latched
 scenario() {

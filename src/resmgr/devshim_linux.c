@@ -88,6 +88,7 @@ int main(int argc, char **argv)
         return 1;
     }
     srt_install_stop_handler(&g_stop);
+    ctl_set_client_kind(SRT_CLIENT_DEV_SHIM); /* the sentinel reports us in its telemetry */
     srt_pidfile_write("sentinel-dev");
     srt_log(WHO, "status: cat %s   control: echo estop|reset|hold > %s", status, ctl);
 

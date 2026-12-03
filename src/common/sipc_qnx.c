@@ -62,6 +62,11 @@ void sipc_scoped_name(const char *name, char *buf, size_t len)
     snprintf(buf, len, "srt.%s.%s", srt_ns(), name);
 }
 
+const char *sipc_impl(void)
+{
+    return "qnx-native";
+}
+
 int sipc_chan_create(const char *name, sipc_chan_t **out)
 {
     char scoped[100];

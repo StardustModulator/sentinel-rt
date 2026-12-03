@@ -15,7 +15,12 @@
 #   ("01"), or "all".
 #
 # Each scenario file defines `scenario()` using the helpers below and states
-# its expected state sequence and pass/fail bound in its header. The runner
+# its expected state sequence and pass/fail bound in its header, plus a
+# one-line CAPTION in plain words. The runner announces each scenario (id,
+# title, caption, profile and its reaction-latency bound) to the sentinel with
+# `sentinelctl scenario`, which forwards it in its telemetry for the dashboard;
+# `step "..."` updates the caption, and faultinj marks every injection.
+# Annotations are informational: the sentinel's rules never see them. The runner
 # starts sentinel, armsim, sentinel-dev and teleop, runs the scenarios in
 # order (each one starts from RUN and must leave the system in RUN), and
 # prints a summary. Exit status 0 only if every scenario passed.
@@ -43,7 +48,7 @@ while [ $# -gt 0 ]; do
     --events-csv) EVENTS_CSV=$2; shift 2 ;;
     --pause) PAUSE=$2; shift 2 ;;
     --keep) KEEP=1; shift ;;
-    -h|--help) sed -n '2,24p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,/^set -u/p' "$0" | sed '$d'; exit 0 ;;
     -*) echo "run.sh: unknown option $1" >&2; exit 2 ;;
     *) SEL="$SEL $1"; shift ;;
     esac
@@ -206,12 +211,19 @@ settle() {
         [ $_rc = 3 ] && fail_scn "inconclusive: host stalled while settling" 3 || fail_scn "did not settle in $_st"
     fi
 }
+# step "TEXT": narrate (stdout) and update the dashboard caption
+step() {
+    [ "$SCN_RC" = 0 ] || return 0
+    note "-- $*"
+    "$BIN/sentinelctl" step "$*" >/dev/null 2>&1 || :
+}
 # operator estop|reset|hold: write the command to /dev/sentinel (QNX) or its
 # host stand-in. reset retries until accepted (e.g. until a restarted
 # controller heartbeats), for at most 3 s.
 operator() {
     [ "$SCN_RC" = 0 ] || return 0
     note "\$ echo $1 > /dev/sentinel"
+    "$BIN/sentinelctl" step "Operator: echo $1 > /dev/sentinel" >/dev/null 2>&1 || :
     if [ "$1" != reset ]; then
         echo "$1" >"$DEV_CTL" 2>/dev/null || "$BIN/sentinelctl" "$1" >/dev/null
         return 0
@@ -273,12 +285,15 @@ for f in $LIST_FILES; do
     IDX=$((IDX + 1))
     name=${f%.sh}
     title=$(sed -n 's/^# TITLE: //p' "$HERE/$f")
+    caption=$(sed -n 's/^# CAPTION: //p' "$HERE/$f")
     attempt=1
     while :; do
         say ""
         say "${B}== $name: $title${N}$([ $attempt -gt 1 ] && echo " (retry after host stall)")"
         sed -n 's/^# EXPECT: /   expect: /p; s/^# BOUND: /   bound:  /p' "$HERE/$f"
         SCN_RC=0; SCN_WHY=; CURSOR=0; T0=0
+        "$BIN/sentinelctl" scenario "$name" "$title" "$caption" --profile "$PROFILE" \
+            --bound-us "$SRT_TOL_ACK_US" >/dev/null 2>&1 || :
         unset -f scenario 2>/dev/null
         . "$HERE/$f"
         need_state RUN 3000
@@ -294,6 +309,7 @@ for f in $LIST_FILES; do
         fi
         break
     done
+    "$BIN/sentinelctl" scenario --end >/dev/null 2>&1 || :
     if [ "$SCN_RC" = 0 ]; then
         res=PASS; NPASS=$((NPASS + 1)); [ $attempt -gt 1 ] && res="PASS (retried)"
     else

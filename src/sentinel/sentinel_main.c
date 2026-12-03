@@ -102,6 +102,20 @@ typedef struct {
     tel_t *tel;
     uint64_t snap_seq;
     int64_t t_start;
+
+    /* evidence for the telemetry: what this process runs on, and what really
+     * arrived on its channel (counted in the receive loop, not assumed) */
+    tel_platform_t plat;
+    uint64_t rx_msgs, rx_pulses, hb_pulses, timer_pulses, deadline_pulses, ack_pulses, cmd_pulses;
+    int dev_kind;        /* srt_client_kind_t of the last /dev/sentinel front end heard */
+    int64_t dev_last_ns; /* when */
+
+    /* annotations (SRT_MSG_NOTE): informational only, never read by the rules */
+    srt_note_msg_t scn; /* running scenario (scn.id[0] == 0: none) */
+    int64_t scn_t0_ns;
+    char profile[16];
+    int32_t bound_us;
+    uint32_t nmarks;
 } sentinel_t;
 
 static volatile int g_stop;
@@ -250,6 +264,8 @@ static int send_cmd(sentinel_t *s, int mode, int64_t now)
     if (rc == 0) {
         uint32_t seq = s->cmd_seq + 1;
         rc = sipc_send_pulse(s->arm, SRT_PULSE_ARM_CMD, SRT_CMD_PACK(seq, mode));
+        if (rc == 0)
+            s->cmd_pulses++;
         if (rc == 0 || rc == -EAGAIN) {
             /* EAGAIN: armsim's queue is full, i.e. it is not draining it.
              * Treat as sent: the ack deadline will catch it. */
@@ -326,6 +342,8 @@ static void on_ack_deadline(sentinel_t *s, int64_t now)
      * apply commands: that is the wedge the escalation is for. */
     int rc = s->arm ? sipc_send_pulse(s->arm, SRT_PULSE_ARM_CMD, SRT_CMD_PACK(s->cmd_seq, s->cmd_mode))
                     : -ENOTCONN;
+    if (rc == 0)
+        s->cmd_pulses++;
     if (rc != 0 && rc != -EAGAIN) {
         arm_drop(s, now);
         finish_pending(s, s->cmd_seq, 0, SRT_ACK_UNREACHABLE, SRT_ACK_UNREACHABLE, now);
@@ -445,6 +463,62 @@ static void build_snapshot(sentinel_t *s, int64_t now, tel_snapshot_t *o)
     o->keepalive_ms = (double)s->keepalive_ns / 1e6;
     o->escalations = s->escalations;
     o->loop_gap_max_ms = (double)s->gap_max_ns / 1e6;
+    o->platform = &s->plat;
+    o->rx_msgs = s->rx_msgs;
+    o->rx_pulses = s->rx_pulses;
+    o->hb_pulses = s->hb_pulses;
+    o->timer_pulses = s->timer_pulses;
+    o->deadline_pulses = s->deadline_pulses;
+    o->ack_pulses = s->ack_pulses;
+    o->cmd_pulses = s->cmd_pulses;
+    o->dev_kind = s->dev_kind;
+    o->dev_age_ms = s->dev_kind ? (double)(now - s->dev_last_ns) / 1e6 : -1.0;
+    o->scn_active = s->scn.id[0] != '\0';
+    memcpy(o->scn_id, s->scn.id, sizeof o->scn_id);
+    memcpy(o->scn_title, s->scn.title, sizeof o->scn_title);
+    memcpy(o->scn_caption, s->scn.text, sizeof o->scn_caption);
+    o->scn_t0_ns = s->scn_t0_ns;
+    memcpy(o->profile, s->profile, sizeof o->profile);
+    o->bound_us = s->bound_us;
+}
+
+/* SRT_MSG_NOTE: remember the scenario / caption for the state telemetry and
+ * forward a marker. Nothing here touches the rules or the state machine. */
+static void on_note(sentinel_t *s, const srt_note_msg_t *m, int64_t now)
+{
+    tel_mark_t mk;
+    memset(&mk, 0, sizeof mk);
+    mk.id = ++s->nmarks;
+    mk.t_ns = now;
+    mk.kind = m->kind;
+    switch (m->kind) {
+    case SRT_NOTE_SCENARIO:
+        s->scn = *m;
+        s->scn.id[sizeof s->scn.id - 1] = s->scn.title[sizeof s->scn.title - 1] = '\0';
+        s->scn.text[sizeof s->scn.text - 1] = '\0';
+        s->scn_t0_ns = now;
+        if (m->profile[0]) {
+            memcpy(s->profile, m->profile, sizeof s->profile);
+            s->profile[sizeof s->profile - 1] = '\0';
+            s->bound_us = m->bound_us > 0 ? m->bound_us : 0;
+        }
+        snprintf(mk.text, sizeof mk.text, "%.39s%s%.150s", s->scn.id, s->scn.id[0] ? " " : "",
+                 s->scn.title);
+        break;
+    case SRT_NOTE_STEP:
+        if (s->scn.id[0])
+            memcpy(s->scn.text, m->text, sizeof s->scn.text);
+        s->scn.text[sizeof s->scn.text - 1] = '\0';
+        snprintf(mk.text, sizeof mk.text, "%.239s", m->text);
+        break;
+    case SRT_NOTE_FAULT:
+        snprintf(mk.text, sizeof mk.text, "%.239s", m->text);
+        break;
+    default:
+        return;
+    }
+    if (s->tel)
+        tel_publish_mark(s->tel, &mk);
 }
 
 static void build_status(sentinel_t *s, int64_t now, srt_status_reply_t *r)
@@ -564,6 +638,11 @@ static void on_tick(sentinel_t *s, int64_t now)
 static void on_message(sentinel_t *s, const void *buf, const sipc_msginfo_t *info, int64_t now)
 {
     const srt_hdr_t *h = buf;
+    if ((h->type == SRT_MSG_STATUS || h->type == SRT_MSG_CTRL) &&
+        (h->subtype == SRT_CLIENT_DEV_SHIM || h->subtype == SRT_CLIENT_DEV_RESMGR)) {
+        s->dev_kind = h->subtype;
+        s->dev_last_ns = now;
+    }
     switch (h->type) {
     case SRT_MSG_JOINT_STATE: {
         memcpy(&s->js, buf, sizeof s->js);
@@ -614,6 +693,14 @@ static void on_message(sentinel_t *s, const void *buf, const sipc_msginfo_t *inf
         sipc_reply(s->ch, info->rcvid, 0, &r, sizeof r);
         break;
     }
+    case SRT_MSG_NOTE:
+        if (info->len < sizeof(srt_note_msg_t)) {
+            sipc_reply(s->ch, info->rcvid, -EINVAL, NULL, 0);
+            break;
+        }
+        sipc_reply(s->ch, info->rcvid, 0, NULL, 0); /* reply first: the sender never waits on us */
+        on_note(s, buf, now);
+        break;
     default:
         sipc_reply(s->ch, info->rcvid, -ENOSYS, NULL, 0);
     }
@@ -739,7 +826,7 @@ int main(int argc, char **argv)
         dests[ndest++] = "127.0.0.1:47000";
 
     srt_install_stop_handler(&g_stop);
-    srt_rt_self(prio, WHO);
+    bool rt = prio > 0 && srt_rt_self(prio, WHO) == 0;
 
     int rc = sipc_chan_create_wait(SRT_NAME_SENTINEL, 2000, &s->ch);
     if (rc != 0) {
@@ -756,6 +843,8 @@ int main(int argc, char **argv)
         srt_log(WHO, "timer_create failed");
         return 1;
     }
+    /* deadline timer per source + ack deadline + tick, all SIGEV_PULSE on s->ch */
+    tel_platform_detect(&s->plat, sipc_impl(), rt, prio, SRT_SRC_COUNT + 2);
     s->tick_ns = (int64_t)tick_ms * SRT_NS_PER_MS;
     s->gap_thresh_ns = 4 * s->tick_ns > 20 * SRT_NS_PER_MS ? 4 * s->tick_ns : 20 * SRT_NS_PER_MS;
     s->t_start = srt_now_ns();
@@ -793,8 +882,29 @@ int main(int argc, char **argv)
         if (rc != 0)
             continue; /* -ETIMEDOUT / -EINTR */
         if (!info.is_pulse) {
+            s->rx_msgs++;
             on_message(s, &buf, &info, now);
             continue;
+        }
+        s->rx_pulses++;
+        switch (info.code) {
+        case SRT_PULSE_HB_TELEOP:
+        case SRT_PULSE_HB_ARM:
+            s->hb_pulses++;
+            break;
+        case SRT_PULSE_DEADLINE:
+        case SRT_PULSE_ACK_DEADLINE:
+            s->deadline_pulses++;
+            s->timer_pulses++;
+            break;
+        case SRT_PULSE_TICK:
+            s->timer_pulses++;
+            break;
+        case SRT_PULSE_ARM_ACK:
+            s->ack_pulses++;
+            break;
+        default:
+            break;
         }
         switch (info.code) {
         case SRT_PULSE_HB_TELEOP:

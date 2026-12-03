@@ -70,3 +70,21 @@ No Devpost/QNX registration or submission by agents. No money. No secrets. Don't
   on a quiet box, CI run 47100096426 green. main = day2 = 2601cc4.
 - Pending after the limit resets (>= 7:10 PM IST) and only if Benchtop Lab isn't starved: dashboard polish pass 2 (video-ready)
   as ONE session. Check session #2's final summary for anything unfinished before relaunching.
+
+## Dec 3, 7:35 PM IST: polish pass 2 started
+- Claude limit reset; main = d618f0d (PROGRESS merged). Session #3 on branch `polish2` (from day2): video-ready dashboard.
+- Prompt: /workspace/projects/qnx-sentinel-rt-prompt3.md ; log: /workspace/projects/qnx-sentinel-rt-claude3.log ; claude pid 1918906; cap 2 h.
+- Prompt says: on any usage-limit message, commit what's green, write a PARTIAL section here, and stop.
+
+## Dec 3, 7:55 PM IST: polish pass 2 ended early (PARTIAL, NOT a usage limit)
+- Cause: the session killed itself. Its cleanup command ran `pgrep -fa "viz.py" | xargs kill`, and the `claude -p` command line
+  itself contains "viz.py" (it is in the prompt), so it SIGTERMed its own process (last tool result: exit 137). The "hit your
+  5-hour limit" text in its transcript is only a quote of an earlier PROGRESS.md line. No usage-limit error occurred.
+  Lesson: never pkill/pgrep -f patterns that appear in the prompt; use pid files.
+- Done (uncommitted until now, verified green): backend half of the polish brief. Telemetry platform field (host Linux shim vs
+  QNX native, taken from the real build, not hard-coded) + scenario/step annotation marks ("mark" records) emitted by
+  scenarios/run.sh, new tests/test_tel.c (8 tests), resmgr presence thread, help text fixes. 
+- NOT done: any UI work (host/viz/static untouched): 1080p legibility, QNX evidence strip, scenario captions + bound line,
+  motion polish, --demo-replay / ?kiosk=1, new screenshots. docs/media still only has the Dec 3 dashboard.png.
+- Verified on this tree: make clean && make && make test all green with -Werror, strict demo 3/3, make qnx-check OK.
+- Next: relaunch ONE session for the UI half (prompt3 items 1, 3-7 minus the already-done telemetry), with the no-pkill-f rule.

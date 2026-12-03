@@ -132,6 +132,11 @@ static struct timespec *remaining(int64_t deadline, struct timespec *ts)
 /* ------------------------------------------------------------------ */
 /* server                                                              */
 
+const char *sipc_impl(void)
+{
+    return "linux-shim";
+}
+
 int sipc_chan_create(const char *name, sipc_chan_t **out)
 {
     sipc_chan_t *ch = calloc(1, sizeof *ch);

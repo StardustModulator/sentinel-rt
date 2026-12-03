@@ -1,4 +1,5 @@
 # TITLE: Wedged controller: armsim's IPC thread spins forever, heartbeats continue
+# CAPTION: The controller's command thread hangs while its heartbeat still looks healthy: the ack deadline catches it.
 # EXPECT: ESTOP:arm_no_ack (no ack to the keepalive; brake line; armsim killed); sentinel answers
 # EXPECT: queries throughout ; restart armsim ; reset -> HOLD:operator -> RUN
 # BOUND: ESTOP within keepalive + ack timeout (100 + 20 ms host, 100 + 10 ms QNX) + tolerance;
