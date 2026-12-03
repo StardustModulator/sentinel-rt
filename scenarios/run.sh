@@ -313,6 +313,6 @@ printf '%s' "$SUMMARY"
 if [ "$KEEP" = 1 ]; then
     say ""
     say "${B}== Still running (Ctrl-C to stop)${N}"
-    while :; do sleep 3600; done
+    while :; do sleep 1; done   # short sleeps: sh runs the TERM trap only between commands
 fi
 [ "$NFAIL" = 0 ]

@@ -1,0 +1,155 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Benchtop Lab contributors
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Copied unchanged into Sentinel-RT (host/viz/design/tokens.css) on 2026-12-03; see NOTICE.md.
+ *
+ * Benchtop Lab design tokens. The single source for colour, type and space on the docs site.
+ * Values come from .claude/skills/ui-excellence/SKILL.md; tests/test_docs_design_tokens.py keeps the two
+ * in step and measures the WCAG contrast of every text pairing. Change a value there first.
+ *
+ * Sizes are in rem against a 16 px root. Material for MkDocs uses a 20 px root, so theme.css converts.
+ */
+
+:root {
+  /* Tonal ramps (50 lightest – 900 darkest) sampled from the six type-specimen cards of the inspiration post
+   * (ADR-025). Primitives only: components use the --color-* roles below, never a ramp step directly. */
+  --paper-50: #F2F1EC; --paper-100: #DCDBD7; --paper-200: #C5C4C0; --paper-300: #AFAEAA; --paper-400: #989793;
+  --paper-500: #82817D; --paper-600: #6B6A68; --paper-700: #545452; --paper-800: #3E3D3B; --paper-900: #272725;
+  --sand-50: #FCFCFA; --sand-100: #D9D2C8; --sand-200: #C1BBB2; --sand-300: #ABA79E; --sand-400: #948F89;
+  --sand-500: #7E7B74; --sand-600: #67645F; --sand-700: #4F4E4A; --sand-800: #393834; --sand-900: #232220;
+  --charcoal-50: #EFEFEF; --charcoal-100: #D5D5D5; --charcoal-200: #BCBCBC; --charcoal-300: #A1A1A1;
+  --charcoal-400: #878787; --charcoal-500: #6D6D6D; --charcoal-600: #535353; --charcoal-700: #393939;
+  --charcoal-800: #1F1F1F; --charcoal-900: #050505;
+  --blue-50: #F0F2FC; --blue-100: #CDD2F4; --blue-200: #A9B2E9; --blue-300: #8291E2; --blue-400: #5F70DC;
+  --blue-500: #3B4FD4; --blue-600: #2E40A6; --blue-700: #222D7C; --blue-800: #161E4D; --blue-900: #080D21;
+  --coral-50: #FDF4F1; --coral-100: #F9D8D2; --coral-200: #EEBAB1; --coral-300: #EC9F8C; --coral-400: #E8826C;
+  --coral-500: #E0664C; --coral-600: #B4513A; --coral-700: #833B2B; --coral-800: #55271C; --coral-900: #24110D;
+  --sage-50: #F5F7F4; --sage-100: #DAE1D9; --sage-200: #BFCABE; --sage-300: #A4B5A2; --sage-400: #89A086;
+  --sage-500: #6F8A6B; --sage-600: #576E54; --sage-700: #3F503F; --sage-800: #293328; --sage-900: #111610;
+
+  /* Colour: light theme (warm paper page, sand surfaces, charcoal ink, royal-blue accent) */
+  --color-bg: #F2F1EC;
+  --color-surface: #E6E2DA;
+  --color-surface-raised: #FCFCFA;
+  --color-text: #1F1F1F;
+  --color-text-muted: #4F4E4A;
+  --color-text-subtle: #67645F;
+  --color-border: #C5C4C0;
+  --color-border-strong: #7E7B74;
+  --color-accent: #3B4FD4;
+  --color-on-accent: #FFFFFF;
+  --color-link: #3346C4;
+  --color-success: #4B6148;
+  --color-warning: #8A5200;
+  --color-danger: #B3245A;
+  --color-distinction: #A2462F;
+  --color-focus: #3B4FD4;
+
+  /* Callout tint: the status colour at this strength over the page background */
+  --tint-strength: 8%;
+
+  /* Elevation: borders before shadows; one shadow token */
+  --shadow-raised: 0 1px 2px rgb(0 0 0 / 0.06), 0 4px 12px rgb(0 0 0 / 0.06);
+
+  /* Typography */
+  --font-display: "Instrument Serif", "Instrument Serif Fallback", "Iowan Old Style", Charter, Georgia, serif;
+  --font-sans: "Geist", "Geist Fallback", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: "Geist Mono", "Geist Mono Fallback", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+
+  /* Tracking: Instrument Serif is a single-weight display face, so hierarchy comes from size and tight tracking */
+  --tracking-display: -0.02em;
+  --tracking-heading: -0.01em;
+  --tracking-label: 0.08em;
+
+  /* Type scale: ratio 1.25, 17 px prose base */
+  --fs-display: 3.815rem;
+  --fs-h1: 2.441rem;
+  --fs-h2: 1.953rem;
+  --fs-h3: 1.563rem;
+  --fs-h4: 1.25rem;
+  --fs-body: 1.0625rem;
+  --fs-ui: 0.9375rem;
+  --fs-small: 0.875rem;
+  --fs-micro: 0.75rem;
+
+  --lh-display: 1.04;
+  --lh-h1: 1.1;
+  --lh-h2: 1.2;
+  --lh-h3: 1.3;
+  --lh-h4: 1.4;
+  --lh-prose: 1.65;
+  --lh-ui: 1.5;
+  --lh-code: 1.55;
+
+  /* Space: 4 px grid */
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.5rem;
+  --space-6: 2rem;
+  --space-7: 3rem;
+  --space-8: 4rem;
+  --space-9: 6rem;
+  --space-10: 8rem;
+
+  /* Layout and shape */
+  --measure: 68ch;
+  --width-wide: 1100px;
+  --width-page: 1280px;
+  --radius-sm: 4px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+
+  /* Motion */
+  --duration: 180ms;
+}
+
+/* Colour: dark theme (charcoal page, paper ink). Material sets this attribute from the palette toggle and from
+ * prefers-color-scheme. */
+[data-md-color-scheme="slate"] {
+  --color-bg: #1F1F1F;
+  --color-surface: #272725;
+  --color-surface-raised: #2E2D2B;
+  --color-text: #F2F1EC;
+  --color-text-muted: #C5C4C0;
+  --color-text-subtle: #AFAEAA;
+  --color-border: #393939;
+  --color-border-strong: #82817D;
+  --color-accent: #909CE6;
+  --color-on-accent: #1F1F1F;
+  --color-link: #A9B2E9;
+  --color-success: #A4B5A2;
+  --color-warning: #E8A93B;
+  --color-danger: #FF8FB3;
+  --color-distinction: #EC9F8C;
+  --color-focus: #909CE6;
+
+  --tint-strength: 14%;
+  --shadow-raised: none;
+}
+
+/* Print on light paper whichever theme is on screen (the same values as the light theme above). */
+@media print {
+  [data-md-color-scheme="slate"] {
+    --color-bg: #F2F1EC;
+    --color-surface: #E6E2DA;
+    --color-surface-raised: #FCFCFA;
+    --color-text: #1F1F1F;
+    --color-text-muted: #4F4E4A;
+    --color-text-subtle: #67645F;
+    --color-border: #C5C4C0;
+    --color-border-strong: #7E7B74;
+    --color-accent: #3B4FD4;
+    --color-on-accent: #FFFFFF;
+    --color-link: #3346C4;
+    --color-success: #4B6148;
+    --color-warning: #8A5200;
+    --color-danger: #B3245A;
+    --color-distinction: #A2462F;
+    --color-focus: #3B4FD4;
+    --tint-strength: 8%;
+    --shadow-raised: none;
+  }
+}

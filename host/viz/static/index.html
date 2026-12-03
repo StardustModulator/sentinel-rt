@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="en" data-md-color-scheme="slate">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sentinel-RT · safety supervisor</title>
+<link rel="stylesheet" href="/design/fonts.css">
+<link rel="stylesheet" href="/design/tokens.css">
+<link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand">
+    <h1>Sentinel<span class="dash">-</span>RT</h1>
+    <p class="tag">Hard-real-time safety supervisor for a teleoperated surgical arm · QNX 8.0</p>
+  </div>
+  <div class="link" id="link" role="status" aria-live="polite">
+    <span class="dot" aria-hidden="true"></span><span id="link-text">waiting for telemetry</span>
+  </div>
+  <dl class="meta">
+    <div><dt>uptime</dt><dd id="m-uptime">-</dd></div>
+    <div><dt>source</dt><dd id="m-source">-</dd></div>
+    <div><dt>events</dt><dd id="m-events">-</dd></div>
+  </dl>
+  <button class="theme" id="theme" type="button" aria-label="Switch light or dark theme">Light</button>
+</header>
+
+<main class="grid">
+  <!-- hero: the safety state -->
+  <section class="card hero" id="hero" aria-labelledby="hero-h">
+    <h2 class="eyebrow" id="hero-h">Safety state</h2>
+    <div class="hero-main">
+      <svg class="hero-icon" id="hero-icon" viewBox="0 0 48 48" aria-hidden="true"></svg>
+      <p class="hero-state" id="hero-state">—</p>
+    </div>
+    <p class="hero-cause" id="hero-cause">no telemetry yet</p>
+    <ul class="badges" id="badges" aria-label="Flags"></ul>
+    <dl class="facts">
+      <div><dt>in this state</dt><dd id="f-instate">-</dd></div>
+      <div><dt>demand</dt><dd id="f-demand">-</dd></div>
+      <div><dt>latched</dt><dd id="f-latched">-</dd></div>
+      <div><dt>arm in force</dt><dd id="f-armmode">-</dd></div>
+    </dl>
+    <p class="ladder" aria-hidden="true">
+      <span data-s="RUN">Run</span><span data-s="DEGRADED">Degraded</span><span data-s="HOLD">Hold</span><span data-s="SAFE_STOP">Safe stop</span><span data-s="ESTOP">E-stop</span>
+    </p>
+  </section>
+
+  <!-- arm -->
+  <section class="card arm" aria-labelledby="arm-h">
+    <div class="card-head">
+      <h2 id="arm-h">Arm &amp; vessel</h2>
+      <p class="sub" id="arm-sub">tip - · clearance -</p>
+    </div>
+    <div class="views">
+      <figure>
+        <svg id="top" viewBox="0 0 400 300" role="img" aria-label="Top view of the arm (x right, y up) with the vessel no-fly sphere"></svg>
+        <figcaption>Top · x–y</figcaption>
+      </figure>
+      <figure>
+        <svg id="side" viewBox="0 0 400 300" role="img" aria-label="Side view of the arm (x right, z up) with the vessel no-fly sphere"></svg>
+        <figcaption>Side · x–z</figcaption>
+      </figure>
+    </div>
+    <ul class="legend" aria-label="Arm view legend">
+      <li><span class="sw sw-arm"></span>arm links</li>
+      <li><span class="sw sw-trail"></span>tip trail (3 s)</li>
+      <li><span class="sw sw-vessel"></span>vessel</li>
+      <li><span class="sw sw-hold"></span>hold margin</li>
+      <li><span class="sw sw-warn"></span>warn margin</li>
+    </ul>
+  </section>
+
+  <!-- deadline gauges -->
+  <section class="card gauges" aria-labelledby="g-h">
+    <div class="card-head">
+      <h2 id="g-h">Deadlines &amp; limits</h2>
+      <p class="sub">right = closer to a stop</p>
+    </div>
+    <div id="gauges"></div>
+  </section>
+
+  <!-- timeline -->
+  <section class="card timeline" aria-labelledby="tl-h">
+    <div class="card-head">
+      <h2 id="tl-h">State timeline</h2>
+      <p class="sub">last 60 s</p>
+    </div>
+    <svg id="tl" viewBox="0 0 1200 64" preserveAspectRatio="none" role="img" aria-label="Safety state over the last 60 seconds"><defs><pattern id="hatch" width="10" height="10" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="10" height="10" fill="var(--st-ESTOP)"/><line x1="0" y1="0" x2="0" y2="10" class="tl-hatch"/></pattern></defs></svg>
+    <div class="tl-axis" aria-hidden="true"><span>−60 s</span><span>−45 s</span><span>−30 s</span><span>−15 s</span><span>now</span></div>
+  </section>
+
+  <!-- latency -->
+  <section class="card latency" aria-labelledby="lat-h">
+    <div class="card-head">
+      <h2 id="lat-h">Reaction latency</h2>
+      <p class="sub">detection → command in force at the arm</p>
+    </div>
+    <div class="tiles">
+      <div class="tile"><span class="k">p50</span><span class="v" id="l-p50">-</span></div>
+      <div class="tile"><span class="k">p99</span><span class="v" id="l-p99">-</span></div>
+      <div class="tile"><span class="k">max</span><span class="v" id="l-max">-</span></div>
+      <div class="tile"><span class="k">n</span><span class="v" id="l-n">-</span></div>
+    </div>
+    <div class="hist-wrap">
+      <svg id="hist-lat" viewBox="0 0 560 190" role="img" aria-label="Histogram of reaction latency, logarithmic bins"></svg>
+      <div class="tip" id="hist-tip" role="tooltip" hidden></div>
+    </div>
+    <table class="sr-only" id="hist-table"><caption>Reaction latency histogram</caption><thead><tr><th>from (µs)</th><th>to (µs)</th><th>count</th></tr></thead><tbody></tbody></table>
+  </section>
+
+  <!-- command path -->
+  <section class="card cmd" aria-labelledby="cmd-h">
+    <div class="card-head">
+      <h2 id="cmd-h">Command path</h2>
+      <p class="sub">pulses only · never blocks</p>
+    </div>
+    <dl class="kv" id="cmd"></dl>
+  </section>
+
+  <!-- events -->
+  <section class="card events" aria-labelledby="ev-h">
+    <div class="card-head">
+      <h2 id="ev-h">Event log</h2>
+      <p class="sub">newest first</p>
+    </div>
+    <div class="ev-scroll">
+      <table id="events">
+        <thead><tr><th>#</th><th class="num">age</th><th>transition</th><th>cause</th><th class="num">value</th><th>ack</th><th class="num">latency</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+  </section>
+</main>
+
+<div class="overlay" id="overlay" hidden>
+  <p class="ov-title">No telemetry</p>
+  <p class="ov-sub" id="ov-sub">Waiting for the sentinel's UDP telemetry.</p>
+</div>
+
+<footer class="foot">
+  <span>Not a medical device. Research and education only.</span>
+  <span>Instrument Serif · Geist · Geist Mono (SIL OFL 1.1), self-hosted</span>
+</footer>
+<script src="/static/app.js"></script>
+</body>
+</html>
