@@ -84,6 +84,7 @@ profile, and over 200 injected stalls the detect → arm-ack latency was p50 982
 is what QNX is for. [QNX numbers: to be added.]
 
 <!-- TODO-QNX: add the QNX 8.0 numbers (scenarios N/11, bench p50/p99/max with and without hogs) next to the host ones. -->
+> **Draft: host data, to be replaced with a QNX 8.0 run.**
 
 Research and education project. **Not a medical device**; not assessed against any medical
 device standard.
@@ -129,6 +130,7 @@ device standard.
   unverified until it ran on the target.
 
 <!-- TODO-QNX: add the real portability fixes the first qcc build and QEMU run needed (or "none"). -->
+> **Draft: host data, to be replaced with a QNX 8.0 run.**
 
 ### Accomplishments that we're proud of
 
@@ -242,6 +244,7 @@ Full steps: `qnx/README.md` and the codelab.
 | Codelab (bonus field) | `https://github.com/StardustModulator/sentinel-rt/blob/main/docs/codelab/CODELAB.md` |
 
 <!-- TODO-QNX: the video link must point to the version recorded on the QNX 8.0 target (docs/video/SCRIPT.md). -->
+> **Draft: host data, to be replaced with a QNX 8.0 run.**
 
 ## Built with
 
@@ -279,6 +282,8 @@ have needed. The QNX evidence table above lists every file and function.
 ---
 
 ## Limitations (honest)
+
+> **Draft: host data, to be replaced with a QNX 8.0 run.**
 
 - **QNX status:** as of this draft, not yet built with `qcc` or run on QNX 8.0; all numbers
   are from the Linux host build. <!-- TODO-QNX: replace with the actual QNX status and date. -->
