@@ -88,3 +88,8 @@ No Devpost/QNX registration or submission by agents. No money. No secrets. Don't
   motion polish, --demo-replay / ?kiosk=1, new screenshots. docs/media still only has the Dec 3 dashboard.png.
 - Verified on this tree: make clean && make && make test all green with -Werror, strict demo 3/3, make qnx-check OK.
 - Next: relaunch ONE session for the UI half (prompt3 items 1, 3-7 minus the already-done telemetry), with the no-pkill-f rule.
+
+## Dec 3, 7:58 PM IST: UI polish session started (branch polish3-ui, off main 7d07cec)
+- Claude pid 1939809 (timeout wrapper 1939808), prompt /workspace/projects/qnx-sentinel-rt-prompt4.md, log /workspace/projects/qnx-sentinel-rt-claude4.log (empty until it ends; watch `git log polish3-ui`).
+- Two accidental duplicate launches (pids 1941054, 1942656) were stopped by recorded PID; only 1939809 runs. Cap 2 h (about 9:55 PM IST).
+- Prompt rules: kill by recorded PID only (no pkill -f / pgrep -f / xargs kill on patterns); on a usage-limit message commit green, write PARTIAL here, stop.
