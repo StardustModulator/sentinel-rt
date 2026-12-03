@@ -144,7 +144,8 @@ QNX_CHECK_SRC := src/common/srt_util.c src/common/arm_model.c src/common/sipc_qn
                  src/sentinel/sentinel_main.c src/sentinel/telemetry.c src/sentinel/sentinelctl.c \
                  src/armsim/armsim.c src/armsim/arm_dyn.c src/teleop/teleop.c \
                  src/teleop/trajectory.c src/faultinj/faultinj.c src/resmgr/resmgr_qnx.c \
-                 bench/latbench.c $(wildcard tests/test_*.c)
+                 bench/latbench.c $(wildcard tests/test_*.c) \
+                 docs/codelab/minimal/watchdog.c docs/codelab/minimal/heartbeat.c
 qnx-check:
 	@for f in $(QNX_CHECK_SRC); do \
 	  gcc -fsyntax-only -std=c11 -Wall -Wextra -Werror -D__QNXNTO__ -D_GNU_SOURCE \
