@@ -128,7 +128,7 @@ int sipc_receive(sipc_chan_t *ch, void *buf, size_t len, sipc_msginfo_t *info, i
                      * reply before receiving again, so this only finds a
                      * message still unreplied if a handler deferred it; a
                      * stale rcvid fails harmlessly with ESRCH. */
-                    MsgError((rcvid_t)p->value.sival_long, -1);
+                    MsgError((rcvid_t)(intptr_t)p->value.sival_ptr, -1);
                     break;
                 case _PULSE_CODE_COIDDEATH:
                     /* value = our coid whose server channel went away; the
@@ -146,20 +146,25 @@ int sipc_receive(sipc_chan_t *ch, void *buf, size_t len, sipc_msginfo_t *info, i
             return 0;
         }
 
-        /* name_open() sends _IO_CONNECT; other io messages are not ours */
+        /* System messages (types 0.._IO_MAX) are not ours: the QNX 8.0
+         * name_attach() example rejects them with ENOSYS. Older releases'
+         * name_open() sent an _IO_CONNECT that had to be answered EOK; the
+         * 8.0 docs no longer mention it, but answering it is harmless. */
         if (ch->rx.type == _IO_CONNECT) {
             MsgReply(rcvid, EOK, NULL, 0);
             continue;
         }
-        if (ch->rx.type > _IO_BASE && ch->rx.type <= _IO_MAX) {
+        if (ch->rx.type <= _IO_MAX) {
             MsgError(rcvid, ENOSYS);
             continue;
         }
-        size_t got = mi.msglen < sizeof ch->rx ? (size_t)mi.msglen : sizeof ch->rx;
+        /* msglen/srcmsglen are signed (ssize64_t in _msg_info64) */
+        int64_t ml = (int64_t)mi.msglen;
+        size_t got = ml <= 0 ? 0 : (size_t)ml < sizeof ch->rx ? (size_t)ml : sizeof ch->rx;
         memcpy(buf, ch->rx.raw, got < len ? got : len);
         memset(info, 0, sizeof *info);
         info->rcvid = (sipc_rcvid_t)rcvid;
-        info->len = (size_t)mi.srcmsglen;
+        info->len = mi.srcmsglen > 0 ? (size_t)mi.srcmsglen : 0;
         info->pid = (int)mi.pid;
         return 0;
     }
@@ -293,8 +298,11 @@ int sipc_timer_create(sipc_chan_t *ch, int code, int value, sipc_timer_t **out)
     sipc_timer_t *t = calloc(1, sizeof *t);
     if (!t)
         return -ENOMEM;
+    /* SIGEV_PULSE_INT_INIT stores the value in sival_int (and sets
+     * SIGEV_FLAG_SIVAL_INT); plain SIGEV_PULSE_INIT would store a pointer.
+     * timer_create() events need no MsgRegisterEvent() (timer_create docs). */
     struct sigevent ev;
-    SIGEV_PULSE_INIT(&ev, ch->self_coid, prio, code, value);
+    SIGEV_PULSE_INT_INIT(&ev, ch->self_coid, prio, code, value);
     if (timer_create(CLOCK_MONOTONIC, &ev, &t->id) == -1) {
         int e = errno;
         free(t);

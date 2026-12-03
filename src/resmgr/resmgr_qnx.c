@@ -10,7 +10,10 @@
  * sentinel with MsgSend (via ctl_request), so the resource manager holds no
  * safety state itself and can crash without affecting the supervisor.
  *
- * Written against the QNX OS 8.0 resource-manager docs; not yet built with qcc.
+ * Checked against the QNX 8.0 library reference and the Resource Manager
+ * guide's sample io_read / io_write handlers (docs/qnx-api-review.md). Not
+ * yet built with qcc. resmgr_attach() needs PROCMGR_AID_PATHSPACE and
+ * dispatch_create() PROCMGR_AID_PUBLIC_CHANNEL: run it as root.
  */
 #ifdef __QNXNTO__
 
@@ -21,6 +24,7 @@
 #include <sys/dispatch.h>
 #include <sys/iofunc.h>
 #include <sys/neutrino.h>
+#include <sys/resmgr.h>
 #include <sys/stat.h>
 
 #include "ctl_client.h"
@@ -65,6 +69,8 @@ static int io_read(resmgr_context_t *ctp, io_read_t *msg, RESMGR_OCB_T *ocb)
     if (nbytes > left)
         nbytes = left;
 
+    /* as in the guide's sample: MsgSend() returns what _IO_SET_READ_NBYTES
+     * set; the data goes back as ctp->iov[0] (nparts_max = 1) */
     _IO_SET_READ_NBYTES(ctp, nbytes);
     if (nbytes > 0) {
         SETIOV(ctp->iov, status_buf + off, nbytes);
@@ -86,8 +92,10 @@ static int io_write(resmgr_context_t *ctp, io_write_t *msg, RESMGR_OCB_T *ocb)
     size_t nbytes = _IO_WRITE_GET_NBYTES(msg);
     char buf[64];
     size_t n = nbytes < sizeof buf - 1 ? nbytes : sizeof buf - 1;
-    /* the data follows the io_write header in the client's send buffer */
-    if (MsgRead(ctp->rcvid, buf, n, sizeof(msg->i)) == -1)
+    /* The data follows the io_write header; resmgr_msgget() copies what is
+     * already in the receive buffer and MsgRead()s the rest (the docs prefer
+     * it to resmgr_msgread()). */
+    if (resmgr_msgget(ctp, buf, n, sizeof(msg->i)) == -1)
         return errno;
     buf[n] = '\0';
 
@@ -104,7 +112,7 @@ static int io_write(resmgr_context_t *ctp, io_write_t *msg, RESMGR_OCB_T *ocb)
 
     _IO_SET_WRITE_NBYTES(ctp, nbytes);
     ocb->attr->flags |= IOFUNC_ATTR_MTIME | IOFUNC_ATTR_CTIME;
-    return EOK;
+    return _RESMGR_NPARTS(0); /* the guide's sample: success, no reply data */
 }
 
 int main(int argc, char **argv)

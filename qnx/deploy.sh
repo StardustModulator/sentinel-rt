@@ -28,14 +28,19 @@ BIN=build/qnx/bin
 # shellcheck disable=SC2086
 SSH="ssh ${SSH_OPTS:-} $QNX_USER@$IP"
 echo "deploying to $QNX_USER@$IP:$QNX_TARGET_DIR"
-$SSH "mkdir -p $QNX_TARGET_DIR/bin $QNX_TARGET_DIR/bench"
+$SSH "mkdir -p $QNX_TARGET_DIR/bin $QNX_TARGET_DIR/bench $QNX_TARGET_DIR/scenarios/profiles"
 # shellcheck disable=SC2086
 scp ${SSH_OPTS:-} "$BIN"/* "$QNX_USER@$IP:$QNX_TARGET_DIR/bin/"
 # shellcheck disable=SC2086
 scp ${SSH_OPTS:-} bench/run-bench.sh qnx/run-target.sh "$QNX_USER@$IP:$QNX_TARGET_DIR/"
-$SSH "chmod +x $QNX_TARGET_DIR/bin/* $QNX_TARGET_DIR/*.sh; ls -l $QNX_TARGET_DIR/bin"
+# shellcheck disable=SC2086
+scp ${SSH_OPTS:-} scenarios/run.sh scenarios/[0-9]*.sh "$QNX_USER@$IP:$QNX_TARGET_DIR/scenarios/"
+# shellcheck disable=SC2086
+scp ${SSH_OPTS:-} scenarios/profiles/*.env "$QNX_USER@$IP:$QNX_TARGET_DIR/scenarios/profiles/"
+$SSH "chmod +x $QNX_TARGET_DIR/bin/* $QNX_TARGET_DIR/*.sh $QNX_TARGET_DIR/scenarios/run.sh; ls -l $QNX_TARGET_DIR/bin"
 echo
 echo "on the target:"
 echo "  cd $QNX_TARGET_DIR && ./run-target.sh            # start everything"
 echo "  ./bin/test_core && ./bin/test_ipc && ./bin/test_integration ./bin"
 echo "  ./run-bench.sh ./bin                              # reaction-latency benchmark"
+echo "  ./scenarios/run.sh --bin ./bin                    # all fault scenarios, strict profile"

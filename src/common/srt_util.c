@@ -112,7 +112,9 @@ int srt_mutex_init_pi(pthread_mutex_t *m)
 {
     pthread_mutexattr_t a;
     pthread_mutexattr_init(&a);
-#if defined(_POSIX_THREAD_PRIO_INHERIT) && _POSIX_THREAD_PRIO_INHERIT > 0
+    /* QNX 8.0 supports PTHREAD_PRIO_INHERIT (pthread_mutexattr_setprotocol);
+     * its docs do not state the default, so ask for it explicitly. */
+#if defined(__QNXNTO__) || (defined(_POSIX_THREAD_PRIO_INHERIT) && _POSIX_THREAD_PRIO_INHERIT > 0)
     pthread_mutexattr_setprotocol(&a, PTHREAD_PRIO_INHERIT);
 #endif
     int rc = pthread_mutex_init(m, &a);

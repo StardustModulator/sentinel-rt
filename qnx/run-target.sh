@@ -28,7 +28,8 @@ sleep 0.2
 echo
 echo "cat /dev/sentinel                  # status"
 echo "$BIN/faultinj stall 300            # network stall  -> HOLD"
-echo "$BIN/faultinj hog --threads 2 --prio 55 --for 3000   # starve the controller"
+echo "$BIN/faultinj hog --threads 2 --prio 55 --for 3000   # starve the controller -> ESTOP (no ack)"
+echo "$BIN/faultinj wedge                # hung controller IPC thread -> ESTOP within 110 ms"
 echo "slay armsim   (or $BIN/faultinj kill armsim)         # controller crash -> SAFE_STOP"
 echo "echo reset > /dev/sentinel         # operator reset"
 echo "echo estop > /dev/sentinel         # operator E-stop"

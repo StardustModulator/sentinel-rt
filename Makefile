@@ -5,6 +5,9 @@
 #   make bench            reaction-latency benchmark on the host
 #   make TARGET=qnx       cross-compile for QNX 8.0 x86_64 into build/qnx
 #                         (source ~/qnx800/qnxsdp-env.sh first; see qnx/README.md)
+#   make qnx-check        NOT a QNX build: gcc -fsyntax-only -D__QNXNTO__ of every
+#                         QNX source against stub headers whose prototypes are
+#                         transcribed from the QNX 8.0 docs (build-tools/qnxstub)
 #   make clean
 
 TARGET ?= host
@@ -66,7 +69,7 @@ ALL_OBJ := $(LIB_OBJ) $(SENTINEL_OBJ) $(CTL_OBJ) $(ARMSIM_OBJ) $(TELEOP_OBJ) $(F
            $(DEV_OBJ) $(BENCH_OBJ) $(T_CORE_OBJ) $(T_IPC_OBJ) $(T_KIN_OBJ) $(T_ARM_OBJ) \
            $(T_INTEG_OBJ)
 
-.PHONY: all clean test unit integration bench
+.PHONY: all clean test unit integration bench qnx-check
 
 all: $(addprefix $(BIN)/,$(PROGS) $(TESTS))
 
@@ -122,6 +125,21 @@ test: unit integration
 bench: all
 	bench/run-bench.sh $(BIN)
 endif
+
+# Syntax/type check of the QNX build's sources on a machine without the SDP.
+# Catches signature mismatches against the documented QNX 8.0 prototypes;
+# says nothing about the real headers' layouts, link errors or behaviour.
+QNX_CHECK_SRC := src/common/srt_util.c src/common/arm_model.c src/common/sipc_qnx.c \
+                 src/sentinel/sentinel_core.c src/sentinel/ctl_client.c \
+                 src/sentinel/sentinel_main.c src/sentinel/telemetry.c src/sentinel/sentinelctl.c \
+                 src/armsim/armsim.c src/armsim/arm_dyn.c src/teleop/teleop.c \
+                 src/teleop/trajectory.c src/faultinj/faultinj.c src/resmgr/resmgr_qnx.c \
+                 bench/latbench.c $(wildcard tests/test_*.c)
+qnx-check:
+	@for f in $(QNX_CHECK_SRC); do \
+	  gcc -fsyntax-only -std=c11 -Wall -Wextra -Werror -D__QNXNTO__ -D_GNU_SOURCE \
+	      -Ibuild-tools/qnxstub -Isrc/common -Isrc/sentinel -Isrc/armsim -Isrc/teleop $$f || exit 1; \
+	done; echo "qnx-check: $(words $(QNX_CHECK_SRC)) files OK against the QNX 8.0 stub prototypes (not a qcc build)"
 
 clean:
 	rm -rf build/host build/qnx
