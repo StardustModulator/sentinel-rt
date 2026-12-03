@@ -144,3 +144,7 @@ No Devpost/QNX registration or submission by agents. No money. No secrets. Don't
 - Needs Shiva: myQNX licence + QSC + SDP 8.0 (by Sat Dec 5 IST), keep/drop the AI-assistant sentence in SUBMISSION.md,
   own-voice intro line, repo public + YouTube upload (Dec 14), submit (Dec 15, 6 PM IST).
 - Verified at the end: make clean && make && make test green, make qnx-check OK.
+
+## Dec 3, 10:30 PM IST: docs drafts merged (PR #3)
+- docs/codelab/CODELAB.md (+ docs/codelab/minimal/ standalone watchdog + 4 SVGs), docs/video/SCRIPT.md (2:47), docs/devpost/SUBMISSION.md. 31 TODO-QNX markers (git grep TODO-QNX).
+- CI green, make test green, no usage limit. All data is Linux host; nothing posted. Shiva decisions: keep/drop the Claude Code mention; record own voice; account setup by Dec 5.
