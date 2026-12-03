@@ -93,7 +93,7 @@ runners and must be selected explicitly (`--profile ci` or `SRT_PROFILE=ci`). Bo
 | | strict | ci |
 | --- | --- | --- |
 | detection slack past a deadline | 15 ms | 250 ms |
-| detect → ack (command in force) | ≤ 5 ms | ≤ 50 ms |
+| detect → ack (command in force) | ≤ 2 ms on QNX, ≤ 10 ms on the Linux host (measured host p99 ≈ 5 ms) | ≤ 50 ms |
 | sentinel query round trip during a check | ≤ 50 ms | ≤ 500 ms |
 | transient heartbeat-lateness DEGRADED/HOLD between steps | fails | tolerated |
 | failure while the sentinel's own loop stalled > 100 ms (host stall) | fails | INCONCLUSIVE, re-run once |
