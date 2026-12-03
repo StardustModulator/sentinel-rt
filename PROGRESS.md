@@ -19,3 +19,8 @@ Deadline: Dec 15, 2:00 PM EST = Dec 16, 12:30 AM IST. Target submit: Dec 15, 6:0
 
 ## Rules
 No Devpost/QNX registration or submission by agents. No money. No secrets. Don't touch benchtop-lab*. One Claude session at a time here.
+
+## Known issue (Dec 3, 4:05 PM IST)
+- CI: same commit passed on main (run 47080874050) but the demo step flaked on core-v0 (run 47080873975): "2 unexpected results"
+  (nofly-zone scenario ended in teleop_stale SAFE_STOP; arm_overruns 10, jitter 2.5 ms on the shared runner). Timing-sensitive
+  on non-RT runners. Next Claude session: make the host demo robust on CI (or non-gating), keep unit/integration tests gating.
