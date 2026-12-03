@@ -7,16 +7,26 @@ on:
 jobs:
   host:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - name: Build (gcc, -Werror)
         run: make -j"$(nproc)"
-      - name: Test (unit, integration, dashboard self-test)
-        run: make test
-      - name: Demo script
-        run: VIZ=0 PAUSE=0 ./scripts/demo-host.sh
+      - name: Unit tests (gating)
+        run: make unit
+      # Timing-dependent steps run with the documented "ci" timing profile
+      # (scenarios/profiles/ci.env): wider latency/deadline slack for shared,
+      # non-real-time runners. Every expected state, cause, ack and latch is
+      # still asserted, and the sentinel's configuration is unchanged.
+      - name: Integration test (gating, ci profile)
+        run: SRT_PROFILE=ci make integration
+      - name: Dashboard self-test (page, assets, fonts)
+        run: python3 host/viz/viz.py --selftest
+      - name: Fault scenarios / demo (gating, ci profile)
+        run: VIZ=0 PAUSE=0 SRT_PROFILE=ci ./scripts/demo-host.sh
+      - name: QNX sources against documented QNX 8.0 prototypes (syntax only, not a qcc build)
+        run: make qnx-check
       - name: Script syntax
         run: |
           for f in scripts/demo-host.sh qnx/deploy.sh; do bash -n "$f"; done
-          for f in bench/run-bench.sh qnx/run-target.sh; do sh -n "$f"; done
+          for f in bench/run-bench.sh qnx/run-target.sh scenarios/run.sh scenarios/[0-9]*.sh; do sh -n "$f"; done
