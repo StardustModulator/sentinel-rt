@@ -32,7 +32,7 @@
 | 9 | 1:50–1:55 | `echo estop > dev/sentinel.ctl` → ESTOP: operator | replay 41.3 → 41.95 s (scenario 11) |
 | 10 | 1:55–2:17 | latency card: "QNX 8.0: pending" frame + Linux host histograms idle / 2 CPU hogs (p50, p99, max) | `bench/run-bench.sh`, this host |
 | 11 | 2:17–2:35 | "Research and education project. Not a medical device." over the dimmed arm illustration, then the 11 scenarios, ticked, with the host run's summary | `scenarios/README.md`, `scenarios/run.sh` on this host |
-| 12 | 2:35–2:47 | end card: repository URL placeholder, `Codelab: docs/codelab/CODELAB.md`, "Built on QNX 8.0", fade out | |
+| 12 | 2:35–2:47 | end card: repository URL (github.com/StardustModulator/sentinel-rt), `Codelab: docs/codelab/CODELAB.md`, "Built on QNX 8.0", fade out | |
 
 The cut keeps `SCRIPT.md`'s per-shot timings exactly (2:47 total).
 
