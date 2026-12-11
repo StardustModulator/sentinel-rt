@@ -17,7 +17,7 @@ LABEL=${LABEL:-$(uname -s | tr 'A-Z' 'a-z')}
 [ "$HOG_THREADS" -gt 0 ] && LABEL="$LABEL+hog${HOG_THREADS}@${HOG_PRIO}"
 OUTDIR=${OUTDIR:-build/bench}
 CSV=${CSV:-$OUTDIR/latency-$(echo "$LABEL" | tr '+@' '__').csv}
-mkdir -p "$(dirname "$CSV")"
+case $CSV in */*) mkdir -p "${CSV%/*}" ;; esac   # no dirname (toybox on QNX)
 
 SENTINEL_NS=bench$$
 SENTINEL_RUN_DIR=/tmp/sentinel-rt-bench$$

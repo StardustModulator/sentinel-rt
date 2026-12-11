@@ -10,6 +10,11 @@
 - QNX version: QNX SDP 8.0 (QNX OS 8.0)
 - Target: QEMU x86_64 image built with `mkqnximage`
 - Toolchain: `qcc -Vgcc_ntox86_64` (GCC 12 based)
+- Development host: x86_64 Windows or Linux. The SDP 8.0 release notes say "QNX SDP isn't
+  supported on macOS anymore" and not on ARM hosts
+  ([release notes](https://www.qnx.com/developers/docs/relnotes8.0/com.qnx.doc.release_notes/topic/sdp8_rn.html)).
+  `mkqnximage --type=qemu` is documented for Ubuntu hosts only
+  ([mkqnximage](https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.utilities/topic/m/mkqnximage.html)).
 
 ## 1. Install the SDP
 
@@ -35,8 +40,14 @@ What changes for `TARGET=qnx` (see the top of the `Makefile`):
 | compiler | `gcc` | `qcc -Vgcc_ntox86_64` |
 | IPC | `sipc_linux.c` (AF_UNIX + timerfd shim) | `sipc_qnx.c` (native message passing) |
 | `sentinel-dev` | `devshim_linux.c` (status file + FIFO) | `resmgr_qnx.c` (`/dev/sentinel`) |
-| feature macros | `-D_GNU_SOURCE` | `-D_QNX_SOURCE` |
-| libraries | `-pthread -lm` | `-lsocket -lm` (pthreads are in libc) |
+| feature macros | `-D_GNU_SOURCE` | `-D_QNX_SOURCE` (needed with `-std=c11`, which otherwise hides POSIX symbols: qcc page) |
+| dependency files | `-MMD -MP` | none (for qcc `-M` means "generate a mapfile"); rebuild from clean after header edits |
+| libraries | `-pthread -lm` | `-lsocket -lm`: `libsocket.so` (io-sock has no static `libsocket.a`), `libm`; pthreads, `Msg*`, `name_*`, `dispatch_*`, `resmgr_*`, `iofunc_*` are in libc, and qcc ignores `-pthread` |
+
+Sources for each row: the [qcc page](https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.utilities/topic/q/qcc.html),
+the [io-pkt to io-sock migration notes](https://www.qnx.com/developers/docs/8.0/com.qnx.doc.qnxsdp.migration/topic/migrate_app.html)
+and the "Library:" line of each C library reference page (see
+[docs/qnx-api-review.md](../docs/qnx-api-review.md#re-check-2026-12-11)).
 
 If the first build trips over warnings that are fatal under `-Werror`, `make TARGET=qnx WERROR=`
 gets binaries while you fix them.
@@ -46,12 +57,20 @@ gets binaries while you fix them.
 ```sh
 mkdir -p ~/qnx-target/sentinel-vm && cd ~/qnx-target/sentinel-vm
 mkqnximage --type=qemu --arch=x86_64 --ssh-ident=$HOME/.ssh/id_ed25519.pub --build
-mkqnximage --run                   # boots the VM (console in this terminal)
+mkqnximage --run                   # boots the VM (console in this terminal); --run=-h: headless
 # in another terminal:
 mkqnximage --getip                 # the target's IP address
 ```
 
-`mkqnximage --help` lists the rest (`--clean`, `--data-size`, `--hostname`, …). QEMU
+All of these options are on the
+[mkqnximage page](https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.utilities/topic/m/mkqnximage.html).
+It has no QEMU example (its one example is `--type=vmware`), so the command above is assembled
+from the synopsis. `--ssh-ident` is described as "the path to an ssh identity file": whether it
+wants the public or the private key is not stated. Try the `.pub` file first. `--getip` relies on
+multicast DNS. If it fails, read the address from `ifconfig` on the console and pass
+`--assumed-ip=<ip>`. Images have the users `root`, `qnxuser` and `user1`..`user6`, each with its
+own name as password. sshd permits root logins, and `/data` is always read-write.
+`mkqnximage --help` lists the rest (`--clean`, `--hostname`, `--stop`, `--wipe`, …). QEMU
 networking on the host may need a bridge/tap set up with `sudo` the first time; follow
 what `mkqnximage --run` prints.
 
@@ -127,6 +146,13 @@ histograms.
   the brake line and `SIGKILL` of armsim (see the top of `src/sentinel/sentinel_main.c`).
 - `ConnectAttach` to armsim's channel: if `name_attach` channels carry a non-zero type ID,
   `PROCMGR_AID_CHANNEL_CONNECT` is needed (root has it; unverified).
-- `-MMD -MP` dependency flags are passed to `qcc`; drop them from `CPPFLAGS` if `qcc` rejects them.
-- The resource manager follows the 8.0 guide's sample handlers (`resmgr_msgget`, `_RESMGR_NPARTS(0)`).
+- The QNX build writes no dependency files (the qcc page gives `-M` another meaning and does not
+  list `-MMD`/`-MP`), so after editing a header run `rm -rf build/qnx` before `make TARGET=qnx`
+  (`scripts/qnx-deploy.sh` always builds from clean).
+- The resource manager follows the 8.0 guide's sample handlers (`resmgr_msgget`,
+  `_RESMGR_NPARTS(0)`, `io_funcs.read64 = io_read`, the `srcmsglen` length check in `io_write`).
+- `run-target.sh` and `scenarios/run.sh` run under QNX's `sh`, a public-domain Korn shell (pdksh).
+  `sleep` with a fraction (`sleep 0.1`) needs the image's `sleep`, a toybox command, to accept
+  fractions. Upstream toybox's does, but the QNX docs don't say so. `run-target.sh` falls back to
+  `sleep 1`. `slay` is a documented QNX utility.
 - Telemetry to the host relies on QEMU user networking (`10.0.2.2`) or the bridge `mkqnximage` sets up.

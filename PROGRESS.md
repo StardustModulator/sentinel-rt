@@ -148,3 +148,37 @@ No Devpost/QNX registration or submission by agents. No money. No secrets. Don't
 ## Dec 3, 10:30 PM IST: docs drafts merged (PR #3)
 - docs/codelab/CODELAB.md (+ docs/codelab/minimal/ standalone watchdog + 4 SVGs), docs/video/SCRIPT.md (2:47), docs/devpost/SUBMISSION.md. 31 TODO-QNX markers (git grep TODO-QNX).
 - CI green, make test green, no usage limit. All data is Linux host; nothing posted. Shiva decisions: keep/drop the Claude Code mention; record own voice; account setup by Dec 5.
+
+## Dec 11, 2026 (IST): finish pass (branch finish-dec11, not pushed)
+Done (small commits on finish-dec11; Sylvie pushes / opens the PR):
+- **QNX compile-readiness** (docs re-read 2026-12-11, `docs/qnx-api-review.md` "Re-check, 2026-12-11"): stub headers in
+  `tools/qnxstub` now put each symbol in the header its lib_ref page names (a missing `#include` fails), with doc-given
+  members/values and type-checked `SIGEV_PULSE_*INIT`; `qnx-check` = `-std=c11 -Wall -Wextra -Werror -D_QNX_SOURCE`
+  (no `_GNU_SOURCE`), 23 files OK. `TARGET=qnx`: flags/libs cited (`-lsocket` is libsocket.so under io-sock, `-lm`,
+  the rest in libc), no `-MMD/-MP` for qcc. `resmgr_qnx.c`: `read64` handler + io_write length check (guide samples).
+  Target scripts avoid `dirname` (toybox on QNX). Still NOT a qcc build; nothing has run on QNX.
+- **One command for the target run:** `scripts/qnx-deploy.sh` (host: clean `make TARGET=qnx` + codelab minimal, deploy,
+  run `scripts/qnx-capture.sh` on the VM as root, fetch to `build/qnx-capture/<stamp>`, live-dashboard screenshot and
+  telemetry recording) then `python3 scripts/qnx-fill-docs.py build/qnx-capture/latest`. The filler refuses captures
+  whose uname is not QNX and fixtures on the real docs; copies raw files to `docs/qnx-run/`. Tested with a FAKE capture
+  on a temp copy of the docs (`tests/test_qnx_fill.sh`, in `make test` and CI) and end to end against a local fake
+  target (fake ssh/scp, host binaries; the filler refused the Linux capture as it should).
+- **Markers:** every marker is `<!-- TODO-QNX[id] -->...<!-- END-QNX[id] -->`. Resolved now from code/public docs: the
+  shot 6-7 deadline check (10 ms ack, 5/25 ms controller on QNX, from src), the QSC menu/host facts (SDP 8.0 does not
+  support macOS or ARM hosts), the video-URL spot (now a Shiva comment). Remaining: **25 markers** (`git grep -c
+  'TODO-QNX\['`: CODELAB 14, SUBMISSION 8, SCRIPT 3 on 2 lines); 24 are auto-filled by the scripts from a real QNX
+  capture, 1 (`script-live`: re-record shots 4-9 on QNX) needs a person.
+- **Silent video:** `docs/media/video/sentinel-rt-demo-silent.mp4` (2:47, 1920x1080, 30 fps, H.264 yuv420p, no audio,
+  18.6 MB), `voiceover.srt`, `preview.gif`, `poster.png`, README (rebuild with `scripts/make-video.sh`, swap QNX takes,
+  one-line ffmpeg voiceover mix). Live shots are Linux-host replay frames labelled "Linux host replay · QNX re-record
+  pending"; shot 10 shows host histograms (N=200 today: idle max 907 us, 2 hogs max 5.10 ms) and "QNX 8.0: pending".
+  Contact sheet and full-res frames checked by eye. New stills: `docs/media/{devsentinel,sentinelctl-status}-host.png`.
+- **Docs:** CODELAB/SUBMISSION snippets checked against src by a review pass (line numbers, host transcript, evidence
+  table, stop-before-scenarios fixed); SCRIPT aligned with the cut; README docs index + "QNX run in three commands" +
+  current status; **SHIVA-STEPS.md** (steps a-j with times and do-by IST; fallback if no licence).
+- Notes: this box has no `make`; checks ran with a locally built GNU make 4.4.1 (`build-tools/minimake.py` lacks
+  `$(wildcard)`, so its qnx-check checks 0 files). Machine load from other projects reached ~120 during the session.
+Next (Shiva, see SHIVA-STEPS.md): licence + SDP on the x86_64 Ubuntu machine by Sat Dec 12 noon IST, then
+`scripts/qnx-deploy.sh`, `scripts/qnx-fill-docs.py`, re-record, voiceover, public repo, YouTube, submit by Tue Dec 15 6 PM IST.
+
+- Dec 11, ~6:05 PM IST (Sylvie review): a leftover video rebuild rewrote docs/media after Claude finished; restored the committed media. The end card showed the placeholder github.com/<owner>/qnx-sentinel-rt: re-rendered only shot 12 with github.com/StardustModulator/sentinel-rt (shots 1-11 bit-identical, PSNR inf), default REPO_URL updated in scripts.

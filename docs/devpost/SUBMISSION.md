@@ -1,11 +1,11 @@
-# Devpost submission text (draft)
+# Devpost submission text (final draft)
 
+<!-- TODO-QNX[submission-banner]: before submitting, replace every host number in "What it does" and "Accomplishments" with the QNX run's numbers (keep host numbers only as the labelled baseline), and delete this banner. -->
 > **Draft: host data, to be replaced with a QNX 8.0 run.**
 > This is a draft kept in the repository. **Nothing has been posted or submitted.** Every number
 > below comes from the Linux host build (2026-12-03); none comes from QNX yet. Shiva submits,
-> after replacing every `TODO-QNX` spot with the real QNX run.
-
-<!-- TODO-QNX: before submitting, replace every host number in "What it does" and "Accomplishments" with the QNX run's numbers (keep host numbers only as the labelled baseline), and delete this banner. -->
+> after the QNX run has been filled in (`scripts/qnx-fill-docs.py`).
+<!-- END-QNX[submission-banner] -->
 
 Each section below is one Devpost form field. Copy the text inside the field, not the headings.
 
@@ -81,10 +81,11 @@ cleared only by an operator reset.
 On the Linux host build (no real-time scheduling), all 11 scenarios pass in the strict
 profile, and over 200 injected stalls the detect → arm-ack latency was p50 982 µs, max
 1.54 ms; with two CPU hogs the max grew to 6.05 ms while the median stayed at ~1 ms. That tail
-is what QNX is for. [QNX numbers: to be added.]
+is what QNX is for.
 
-<!-- TODO-QNX: add the QNX 8.0 numbers (scenarios N/11, bench p50/p99/max with and without hogs) next to the host ones. -->
+<!-- TODO-QNX[submission-numbers]: add the QNX 8.0 numbers (scenarios N/11, bench p50/p99/max with and without hogs) next to the host ones. -->
 > **Draft: host data, to be replaced with a QNX 8.0 run.**
+<!-- END-QNX[submission-numbers] -->
 
 Research and education project. **Not a medical device**; not assessed against any medical
 device standard.
@@ -129,15 +130,16 @@ device standard.
   header syntax check (`make qnx-check`), and kept every claim about QNX behaviour marked as
   unverified until it ran on the target.
 
-<!-- TODO-QNX: add the real portability fixes the first qcc build and QEMU run needed (or "none"). -->
+<!-- TODO-QNX[submission-portability]: add the real portability fixes the first qcc build and QEMU run needed (or "none"). -->
 > **Draft: host data, to be replaced with a QNX 8.0 run.**
+<!-- END-QNX[submission-portability] -->
 
 ### Accomplishments that we're proud of
 
 - A stop path that provably never waits on the component it supervises, with a worst-case
   reaction that is a number we chose (keepalive + ack timeout), not "until something unblocks".
 - Faults as code: 11 scenarios with expected sequences and bounds that run unchanged on QNX and
-  Linux; on the host, 11/11 pass in the strict profile.
+  Linux; on the host, 11/11 pass in the strict profile<!-- TODO-QNX[submission-accomplish]: QNX scenario count --><!-- END-QNX[submission-accomplish] -->.
 - Honest instrumentation: the dashboard's platform strip comes from the supervisor's own
   telemetry, and replays are labelled SIMULATED REPLAY by the server.
 - A codelab that teaches the pattern from scratch on QNX 8.0, including a standalone watchdog
@@ -164,10 +166,11 @@ device standard.
 
 ## QNX evidence (for reviewers)
 
-<!-- TODO-QNX: add the proof of the QNX build: the `make TARGET=qnx` log, `file build/qnx/bin/sentinel` (QNX x86_64 ELF), `uname -a` on the VM, and screenshots under docs/media/qnx/; link them here. -->
+<!-- TODO-QNX[submission-evidence]: add the proof of the QNX build: the `make TARGET=qnx` log, `file build/qnx/bin/sentinel` (QNX x86_64 ELF), `uname -a` on the VM, and screenshots under docs/media/qnx/; link them here. -->
 > **Draft: host data, to be replaced with a QNX 8.0 run.** As of this draft the QNX sources have
 > not been built with `qcc` or run on a target; `make qnx-check` only syntax-checks them
 > against stub prototypes transcribed from the QNX 8.0 docs.
+<!-- END-QNX[submission-evidence] -->
 
 | QNX API | File | Function(s) | What for |
 | --- | --- | --- | --- |
@@ -175,7 +178,7 @@ device standard.
 | `MsgReceive`, `MsgReply`, `MsgError` | `src/common/sipc_qnx.c` | `sipc_receive`, `sipc_reply` | the single receive loop; `_PULSE_CODE_DISCONNECT` / `_PULSE_CODE_UNBLOCK` (`MsgError(rcvid, -1)`) / `_PULSE_CODE_COIDDEATH` handling; system messages rejected |
 | `MsgSend` + `TimerTimeout(_NTO_TIMEOUT_SEND \| _NTO_TIMEOUT_REPLY)` | `src/common/sipc_qnx.c` | `sipc_send` | setpoints (teleop → armsim), joint state (armsim → sentinel), operator requests; never towards a process that may hang |
 | `TimerTimeout(_NTO_TIMEOUT_RECEIVE)` | `src/common/sipc_qnx.c` | `sipc_receive` | bounded receive |
-| `MsgSendPulse` | `src/common/sipc_qnx.c` `sipc_send_pulse`; used in `src/teleop/teleop.c`, `src/armsim/armsim.c` (`control_thread`), `src/sentinel/sentinel_main.c` (`send_cmd`, `on_ack_deadline`) | | heartbeats, arm commands and their acks |
+| `MsgSendPulse` | `src/common/sipc_qnx.c`; `src/teleop/teleop.c`, `src/armsim/armsim.c`, `src/sentinel/sentinel_main.c` | `sipc_send_pulse`; `control_thread`; `send_cmd`, `on_ack_deadline` | heartbeats, arm commands and their acks |
 | `ConnectAttach(0, pid, chid, _NTO_SIDE_CHANNEL, _NTO_COF_CLOEXEC)`, `ConnectDetach` | `src/common/sipc_qnx.c` | `sipc_connect_addr`, `sipc_timer_create` | the supervisor's never-blocking command connection to armsim; timer self-connection |
 | `name_open` / `name_close` | `src/common/sipc_qnx.c` | `sipc_connect`, `sipc_disconnect` | clients connecting by name |
 | `timer_create(CLOCK_MONOTONIC)` + `SIGEV_PULSE_INT_INIT`, `timer_settime(TIMER_ABSTIME)`, `timer_delete` | `src/common/sipc_qnx.c` | `sipc_timer_create`, `sipc_timer_arm_abs`, `sipc_timer_destroy` | per-source deadline timers, ack deadline, supervisor tick: all pulses on the supervisor's channel |
@@ -227,6 +230,9 @@ N=500 ./run-bench.sh ./bin               # reaction-latency benchmark
 # Dashboard on the host
 python3 host/viz/viz.py --bind 0.0.0.0   # http://127.0.0.1:8080/
 
+# Steps 2-4 plus every captured output, in one command from the build host
+scripts/qnx-deploy.sh <target-ip>        # build, deploy, run scripts/qnx-capture.sh as root, fetch
+
 # Linux host build (simulation and tests only, no QNX needed)
 make && make test && ./scripts/demo-host.sh
 ```
@@ -243,8 +249,7 @@ Full steps: `qnx/README.md` and the codelab.
 | Video (YouTube, public) | `TODO: YouTube URL after upload` |
 | Codelab (bonus field) | `https://github.com/StardustModulator/sentinel-rt/blob/main/docs/codelab/CODELAB.md` |
 
-<!-- TODO-QNX: the video link must point to the version recorded on the QNX 8.0 target (docs/video/SCRIPT.md). -->
-> **Draft: host data, to be replaced with a QNX 8.0 run.**
+<!-- Shiva: paste the YouTube URL (public) of the final cut; it must show the project running on the QNX 8.0 target (docs/video/SCRIPT.md, SHIVA-STEPS.md). -->
 
 ## Built with
 
@@ -285,8 +290,10 @@ have needed. The QNX evidence table above lists every file and function.
 
 > **Draft: host data, to be replaced with a QNX 8.0 run.**
 
+<!-- TODO-QNX[submission-status]: the actual QNX status and date (from the capture) -->
 - **QNX status:** as of this draft, not yet built with `qcc` or run on QNX 8.0; all numbers
-  are from the Linux host build. <!-- TODO-QNX: replace with the actual QNX status and date. -->
+  are from the Linux host build.
+<!-- END-QNX[submission-status] -->
 - The arm is simulated (3-DOF PD controller); the brake / safe-torque-off line is a flag, not
   hardware. QEMU timing is not real-hardware timing.
 - **Not a medical device.** Research and education only; no compliance with IEC 62304,
@@ -304,34 +311,27 @@ have needed. The QNX evidence table above lists every file and function.
 
 | Rule (qnx.devpost.com, as read Dec 3) | Check | Status |
 | --- | --- | --- |
-| Project genuinely built for / running on QNX 8.0 (QEMU allowed) | `make TARGET=qnx` builds; scenarios run on the VM | ☐ <!-- TODO-QNX: tick after the QNX run --> |
-| Repo contains QNX build files **and proof**, not just a README mention | `Makefile` QNX target, `qnx/`; build log + screenshots from the VM committed | ☐ |
+| Project genuinely built for / running on QNX 8.0 (QEMU allowed) | `make TARGET=qnx` builds; scenarios run on the VM | <!-- TODO-QNX[submission-tick-run]: tick after the QNX run -->☐<!-- END-QNX[submission-tick-run] --> |
+| Repo contains QNX build files **and proof**, not just a README mention | `Makefile` QNX target, `qnx/`; build log + screenshots from the VM committed | <!-- TODO-QNX[submission-tick-proof]: tick once docs/qnx-run/ holds the capture -->☐<!-- END-QNX[submission-tick-proof] --> |
 | Public GitHub repo | Visibility: public | ☐ (private today) |
 | OSI licence shown in the repo's About section | MIT, `LICENSE` present; About sidebar shows "MIT license" | ☐ |
 | Repo created during the submission period (Nov 2 – Dec 15) | created Dec 3 | ☑ |
 | Description names the QNX-specific files / functions | "QNX evidence" section above | ☑ (draft) |
 | Build / run instructions state QNX version, target, toolchain | "Build and run instructions" above | ☑ (draft) |
 | Demo video **under 3:00**, public on YouTube | `docs/video/SCRIPT.md` (target 2:47) | ☐ |
-| Video shows the project running on the target | shots 4–9 recorded live on the QNX VM | ☐ <!-- TODO-QNX --> |
+| Video shows the project running on the target | shots 4–9 recorded live on the QNX VM | ☐ (Shiva: after the QNX re-record) |
 | No third-party trademarks or copyrighted music | no music; QNX named accurately only | ☐ (check the final cut) |
 | Codelab authored in the submission period, teaches a task on/for QNX 8.0, URL in the bonus field | `docs/codelab/CODELAB.md`, written Dec 3 onward | ☐ (after QNX dry run) |
 | One category | Robotics & Medical | ☐ |
 | Submitted before **Dec 15, 2:00 PM EST = Dec 16, 12:30 AM IST** | target Dec 15, 6:00 PM IST | ☐ |
 
-Also before submitting: every `TODO-QNX` resolved (`git grep -n "TODO-QNX"` prints nothing),
+Also before submitting: `python3 scripts/qnx-fill-docs.py --check` reports no open marker,
 links open in a private browser window, video plays logged-out.
 
-## Actions only Shiva can take (deadlines in IST)
+## Actions only Shiva can take
 
-Agents do not create accounts, accept licences, publish or submit anything.
-
-| By (IST) | Action | Why it blocks |
-| --- | --- | --- |
-| **Sat Dec 5** (earlier is better) | Create the myQNX account, get the free licence at qnx.com/getqnx, accept and deploy it; install the QNX Software Center and SDP 8.0 on the build machine (or decide who installs it there) | every QNX build, run, screenshot and the video depend on it |
-| Sat Dec 5 | Register for the hackathon on Devpost and set up the team (if not done) | the submission form |
-| Thu Dec 10 | Run (or watch) the codelab dry run on a clean QEMU image | replaces the codelab's TODO-QNX outputs |
-| Fri Dec 11 | Record the voiceover in your own voice (SCRIPT.md pre-flight) | video |
-| Sun Dec 13 | Review video cut, this text (incl. the AI-assistant sentence and team details) and the codelab; approve | final content |
-| **Mon Dec 14** | Approve and make the repository public; check About shows the MIT licence; add topics | rule: public repo with visible licence |
-| Mon Dec 14 | Upload the video to YouTube as **Public**; confirm < 3:00 and no copyright claims | rule: public video under 3 minutes |
-| **Tue Dec 15, 6:00 PM IST** | Submit on Devpost: fields from this file, category Robotics & Medical, both bonus prizes, codelab URL | hard deadline **Wed Dec 16, 12:30 AM IST** (Dec 15, 2:00 PM EST) |
+Agents do not create accounts, accept licences, publish or submit anything. The exact steps,
+with time estimates and do-by times in IST, are in [`SHIVA-STEPS.md`](../../SHIVA-STEPS.md):
+licence and SDP install, QEMU image, `make TARGET=qnx`, `scripts/qnx-deploy.sh`,
+`scripts/qnx-fill-docs.py`, voiceover, repository public, YouTube, and the Devpost submission
+by **Tue Dec 15, 6:00 PM IST** (hard deadline Wed Dec 16, 12:30 AM IST = Dec 15, 2:00 PM EST).

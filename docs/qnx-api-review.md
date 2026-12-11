@@ -7,7 +7,8 @@ changed.
 > **Still no QNX build.** No QNX SDP or `qcc` was available. What exists is `make qnx-check`:
 > `gcc -fsyntax-only -D__QNXNTO__` of every source the QNX build compiles, against stub
 > headers (`tools/qnxstub/`). Their **prototypes** are transcribed from the pages below;
-> their struct layouts and constant values are placeholders. It catches signature mismatches
+> since the 2026-12-11 re-check, so are the struct members and header placement where the docs
+> give them, but most constant values are still placeholders. It catches signature mismatches
 > (it found one, `msglen` signedness). It does **not** replace a `qcc` build against the
 > SDP headers, linking, or running on the target.
 
@@ -96,3 +97,90 @@ Base URL for the C library reference:
   that message spuriously. Our clients treat `ETIMEDOUT` as retryable.
 - The bounded-reaction claims (ack deadline 10 ms, controller 5/25 ms) need measuring on the
   target under `faultinj hog`, which is what `bench/run-bench.sh` and `scenarios/run.sh` are for.
+
+## Re-check, 2026-12-11
+
+Every page was fetched again from the public QNX 8.0 docs, and again **without a QNX SDP or
+`qcc`**. Nothing here was compiled or run on QNX. This pass looked at three things: what the
+Dec 3 review left unverified, the header that declares each symbol, and each page's "Library:"
+line. These pages are 404s: `m/_pulse.html` (the real page is `p/_pulse.html`),
+`s/sigev_pulse_init.html`, `s/sigev_pulse_int_init.html`, `i/iofunc_attr_init_sized.html`,
+`i/io_read_t.html`, `i/io_write_t.html`, `i/_io_set_read_nbytes.html`, `i/iov_t.html`,
+`d/dispatch_context_t.html`, `r/resmgr_attr_t.html`, and `s/socket.html` / `s/sendto.html` /
+`g/getaddrinfo.html` / `s/setsockopt.html`. The socket calls are documented in the io-sock guide,
+which points to the FreeBSD man pages.
+
+### Changes
+
+| Change | Why (doc) |
+| --- | --- |
+| `resmgr_qnx.c`: `io_funcs.read64 = io_read` | 8.0 `resmgr_io_funcs_t` has `read64` ("Handle _IO_READ64 messages", default none). The guide's 8.0 sample `io_read` sets it (`com.qnx.doc.neutrino.resmgr/topic/read_write_Sample_IO_READ.html`). `write64` is left unset because the `io_write` sample doesn't set it. |
+| `resmgr_qnx.c` `io_write`: returns `EBADMSG` if `nbytes` exceeds `ctp->info.srcmsglen - ctp->offset - sizeof(io_write_t)` | The guide's sample `io_write` ("Filter out malicious write requests…"). We do the same test in signed arithmetic, so a short message cannot wrap. |
+| `resmgr_qnx.c` `io_write`: the string is terminated at what `resmgr_msgget()` returned | `r/resmgr_msgget.html`: "The number of bytes read, or -1". |
+| Stubs: each symbol moved to the header its page names; convenience includes removed | See the table below. A missing `#include` now fails `qnx-check`, and so does `<sys/resmgr.h>` before `<sys/iofunc.h>` (the note on `r/resmgr_attach.html` and `r/resmgr_io_funcs_t.html`). |
+| Stubs: `EOK` moved out of `<sys/neutrino.h>` into `<errno.h>` | `e/errno.html` lists `EOK 0`. |
+| Stubs: struct members, types and order transcribed | `p/_pulse.html`, `m/_msg_info.html`, `n/name_attach.html`, `r/resmgr_attach.html` (`resmgr_attr_t`), `r/resmgr_context_t.html`, `r/resmgr_io_funcs_t.html`, `r/resmgr_connect_funcs_t.html`, `i/iofunc_attr_t.html`, `i/iofunc_ocb_t.html`. |
+| Stubs: `SIGEV_PULSE_INT_INIT` / `SIGEV_PULSE_INIT` / `SIGEV_PULSE_PTR_INIT` check their arguments | `s/sigevent.html`: `int sigev_coid`, `short sigev_priority`, `short sigev_code`, `sival_int` (INT) or `sival_ptr` (plain/PTR). The stub rejects an integer passed to the pointer variants. |
+| `qnx-check`: `-D_QNX_SOURCE -D_XOPEN_SOURCE=700 -D_DEFAULT_SOURCE` instead of `-D_GNU_SOURCE` | Uses the same `-D_QNX_SOURCE` as `TARGET=qnx`. glibc ignores `_QNX_SOURCE`, so POSIX/XSI plus glibc's default set (`usleep`) is requested explicitly. The new flags also stop GNU-only extensions from passing the check unnoticed. All 23 files pass. |
+| `TARGET=qnx`: no dependency flags (`override CPPFLAGS` drops `-MMD -MP`); `scripts/qnx-deploy.sh` builds from clean | qcc page (`com.qnx.doc.neutrino.utilities/topic/q/qcc.html`): `-M` means "Generate a mapfile". `-MMD` and `-MP` are not listed. Preprocessor options would go through `-Wp`; untested, so the first build does without them. |
+| `qnx/run-target.sh`: `${0%/*}` instead of `dirname`, and `sleep 0.2 \|\| sleep 1` | QNX `sh` is "a public-domain version of the Korn shell" (`utilities/topic/s/sh.html`). `sleep` and `dirname` are toybox commands (`utilities/topic/t/toybox.html`), which may not be in the image, and the page says nothing about fractional seconds. |
+
+### Headers and libraries (from each page's Synopsis and "Library:" line)
+
+| Symbols | Header(s) in the synopsis | Library |
+| --- | --- | --- |
+| `MsgReceive`, `MsgReceivePulse`, `MsgReply`, `MsgError`, `MsgSend`, `MsgSendPulse`, `MsgRead`, `TimerTimeout`, `ConnectAttach`, `ConnectDetach`, `ChannelCreate`, `struct _pulse`, `struct _msg_info` | `<sys/neutrino.h>` | libc |
+| `name_attach`, `name_detach`, `name_open`, `name_close` | `<sys/iofunc.h>` + `<sys/dispatch.h>` (the page's example includes only `<sys/dispatch.h>`) | libc |
+| `dispatch_create`, `dispatch_context_alloc`, `dispatch_block`, `dispatch_handler`, `resmgr_context_alloc` | `<sys/iofunc.h>` + `<sys/dispatch.h>` | libc |
+| `resmgr_attach` | `<sys/iofunc.h>` + `<sys/resmgr.h>` + `<sys/dispatch.h>` (iofunc **before** resmgr) | libc |
+| `resmgr_msgget` | `<sys/resmgr.h>` | libc |
+| `resmgr_msgread`, `resmgr_msgwrite`, `resmgr_context_t`, `resmgr_io_funcs_t`, `resmgr_connect_funcs_t` | `<sys/iofunc.h>` + `<sys/resmgr.h>` | libc |
+| `_RESMGR_NPARTS` | `<sys/resmgr.h>` | (macro) |
+| `iofunc_func_init`, `iofunc_attr_init(_sized)`, `iofunc_read_verify`, `iofunc_write_verify`, `iofunc_attr_t`, `iofunc_ocb_t` | `<sys/iofunc.h>` | libc |
+| `struct sigevent`, `union sigval`, `SIGEV_PULSE_INIT` / `_INT_INIT` / `_PTR_INIT`, `SIGEV_PULSE_PRIO_INHERIT` | `<sys/siginfo.h>` | (types/macros) |
+| `timer_create` | `<signal.h>` + `<time.h>` | libc |
+| `timer_settime`, `timer_delete`, `clock_nanosleep` | `<time.h>` | libc |
+| `SETIOV`, `SETIOV_CONST` | `<sys/types.h>` + `<unistd.h>` | (macros) |
+| `EOK` | `<errno.h>` | |
+| `pthread_setschedparam`, `pthread_mutexattr_setprotocol` | `<pthread.h>` | libc (so no `-pthread` needed: qcc "Ignoring '-pthread' as it is unnecessary for QNX") |
+| `mlockall` | `<sys/mman.h>` | libc |
+| `kill` | `<sys/types.h>` + `<signal.h>` | libc |
+| `usleep` | `<unistd.h>` | libc |
+| `uname` | `<sys/utsname.h>` | libc |
+| `sin`, `atan2` (all of `<math.h>`) | `<math.h>` | **libm** → `-lm` |
+| `socket`, `sendto`, `setsockopt`, `getaddrinfo` | (no 8.0 lib_ref page; io-sock guide `com.qnx.doc.neutrino.io_sock/topic/socket_api.html` points to FreeBSD man pages) | **libsocket.so**: "There is no io-sock version of the libsocket.a static library … link against the libsocket.so shared library" (`com.qnx.doc.qnxsdp.migration/topic/migrate_app.html`) → `-lsocket` |
+
+Notes on items the Dec 3 review left open:
+
+- **`union sigval`.** It has `sival_long` on both `s/sigevent.html` and `p/_pulse.html`. Only
+  `p/_pulse.html` also lists `sival_ulong`. One section of `s/sigevent.html` (SIGEV_THREAD) shows
+  the union with only `sival_int` and `sival_ptr`. `sipc_qnx.c` reads the unblock pulse's rcvid
+  through `sival_ptr` → `intptr_t`, which works for any rcvid that fits in a pointer.
+  `sival_long` would also work. We made no change.
+- **`_msg_info64` member order.** `priority` and `flags` come *before* `msglen`, unlike in
+  `_msg_info32`. The page names a second, trailing member `reserved` as well, which looks like a
+  typo in the doc.
+- **`resmgr_context_t.status` is a `long`.** `iov` is `iov_t iov[1]`. `info` (a
+  `struct _msg_info`) and `offset` are members, and the write sample uses both.
+- **qcc `-std`.** The default is `gnu17`. A `gnu*` standard defines `_QNX_SOURCE` automatically.
+  With `-std=c11` (ours), `-D_QNX_SOURCE` is required to see POSIX functions, and `TARGET=qnx`
+  passes it. `-Vgcc_ntox86_64` is the documented x86_64 target, marked "(default)".
+- **Symbols that only reach code through transitive includes.** The guide's own samples use
+  `SETIOV`, `_IO_XTYPE_*` and `_RESMGR_NPARTS` with only `<sys/iofunc.h>` and `<sys/dispatch.h>`,
+  so those two headers bring them in. Our `resmgr_qnx.c` includes `<sys/resmgr.h>` explicitly
+  anyway.
+
+### Still unverified after this pass
+
+- **A `qcc` build against the real headers.** This covers the real `rcvid_t` width, all constant values, and the layouts of
+  `io_read_t`, `io_write_t` and `dispatch_context_t`. It also covers the real definitions and
+  headers of `_IO_SET_*_NBYTES` and `_IO_*_GET_NBYTES`, and whether the real headers have
+  convenience includes the stubs don't model. That last one can only make the real build *more*
+  permissive than `qnx-check`.
+- **Whether `read()` on 8.0 sends `_IO_READ` or `_IO_READ64`.** Both now go to `io_read`. On the
+  write side, whether `echo` ever sends `_IO_WRITE64`: `write64` is unset, as in the guide.
+- **Target behaviour:**
+  - whether the mkqnximage image ships toybox `sleep` with fractional seconds (`scenarios/run.sh`
+    uses `sleep 0.1`);
+  - whether `/tmp` is writable;
+  - the runtime items listed in the Dec 3 section above.

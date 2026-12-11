@@ -14,6 +14,15 @@ TARGET ?= host
 WERROR ?= -Werror
 
 ifeq ($(TARGET),qnx)
+  # QNX 8.0 qcc page (com.qnx.doc.neutrino.utilities/topic/q/qcc.html):
+  #  -Vgcc_ntox86_64  the x86_64 target ("gcc_ntox86_64 (default)")
+  #  -std=c11 (in CFLAGS below) hides non-ISO symbols unless _QNX_SOURCE is
+  #           defined ("also use the -D option to define _QNX_SOURCE")
+  #  -pthread         not needed: qcc ignores it with a warning
+  #  -lsocket         sockets live in libsocket.so (io-sock; there is no static
+  #                   libsocket.a: qnxsdp.migration/topic/migrate_app.html)
+  #  -lm              math is libm ("Library: libm" on sin(), atan2())
+  #  Msg*/name_*/dispatch_*/resmgr_*/iofunc_* are "Library: libc" (implicit).
   CC := qcc -Vgcc_ntox86_64
   BUILD := build/qnx
   OS_CPPFLAGS := -D_QNX_SOURCE
@@ -21,6 +30,13 @@ ifeq ($(TARGET),qnx)
   THREADS :=
   IPC_SRC := src/common/sipc_qnx.c
   DEV_SRC := src/resmgr/resmgr_qnx.c
+  # For qcc, -M means "generate a mapfile" and -MMD/-MP are not listed (the
+  # page routes preprocessor options through -Wp, untested here). To keep the
+  # first qcc build as plain as possible, the QNX build writes no dependency
+  # files: `override` makes GNU make ignore the generic `CPPFLAGS += ... -MMD
+  # -MP` line below. After editing a header, rebuild from clean
+  # (rm -rf build/qnx; scripts/qnx-deploy.sh always does).
+  override CPPFLAGS += $(OS_CPPFLAGS) -Isrc/common -Isrc/sentinel -Isrc/armsim -Isrc/teleop
 else ifeq ($(TARGET),host)
   ifeq ($(origin CC),default)
     CC := gcc
@@ -70,7 +86,7 @@ ALL_OBJ := $(LIB_OBJ) $(SENTINEL_OBJ) $(CTL_OBJ) $(ARMSIM_OBJ) $(TELEOP_OBJ) $(F
            $(DEV_OBJ) $(BENCH_OBJ) $(T_CORE_OBJ) $(T_IPC_OBJ) $(T_KIN_OBJ) $(T_ARM_OBJ) \
            $(T_INTEG_OBJ) $(T_TEL_OBJ)
 
-.PHONY: all clean test unit integration bench qnx-check viz
+.PHONY: all clean test unit integration bench qnx-check viz qnx-fill-test
 
 all: $(addprefix $(BIN)/,$(PROGS) $(TESTS))
 
@@ -108,7 +124,7 @@ $(BIN)/test_tel: $(T_TEL_OBJ) $(LIB_OBJ)
 	$(LINK)
 
 ifeq ($(TARGET),qnx)
-test unit integration bench viz:
+test unit integration bench viz qnx-fill-test:
 	@echo "QNX binaries cannot run on the build host. Deploy with qnx/deploy.sh and run"
 	@echo "the tests on the target (see qnx/README.md)."
 	@exit 1
@@ -124,7 +140,11 @@ unit: all
 integration: all
 	$(BIN)/test_integration $(BIN)
 
-test: unit integration viz
+test: unit integration viz qnx-fill-test
+
+# scripts/qnx-fill-docs.py against a FAKE capture, on a temp copy of the docs
+qnx-fill-test:
+	tests/test_qnx_fill.sh
 
 # dashboard: server self-test (no browser), then the page in headless Chrome
 # (tests/test_viz_ui.sh skips itself when no Chrome/Chromium is installed)
@@ -146,11 +166,16 @@ QNX_CHECK_SRC := src/common/srt_util.c src/common/arm_model.c src/common/sipc_qn
                  src/teleop/trajectory.c src/faultinj/faultinj.c src/resmgr/resmgr_qnx.c \
                  bench/latbench.c $(wildcard tests/test_*.c) \
                  docs/codelab/minimal/watchdog.c docs/codelab/minimal/heartbeat.c
+# Same -std/-W/-D_QNX_SOURCE as TARGET=qnx. The libc headers underneath the
+# stubs are glibc's, which ignore _QNX_SOURCE, so POSIX/XSI + glibc's default
+# (BSD/SVID: usleep) set is requested explicitly; NOT -D_GNU_SOURCE, which
+# would hide uses of GNU-only extensions that QNX's libc lacks.
+QNX_CHECK_CPPFLAGS := -D__QNXNTO__ -D__QNX__ -D_QNX_SOURCE -D_XOPEN_SOURCE=700 -D_DEFAULT_SOURCE \
+                      -Itools/qnxstub -Isrc/common -Isrc/sentinel -Isrc/armsim -Isrc/teleop
 qnx-check:
 	@for f in $(QNX_CHECK_SRC); do \
-	  gcc -fsyntax-only -std=c11 -Wall -Wextra -Werror -D__QNXNTO__ -D_GNU_SOURCE \
-	      -Itools/qnxstub -Isrc/common -Isrc/sentinel -Isrc/armsim -Isrc/teleop $$f || exit 1; \
-	done; echo "qnx-check: $(words $(QNX_CHECK_SRC)) files OK against the QNX 8.0 stub prototypes (not a qcc build)"
+	  gcc -fsyntax-only -std=c11 -Wall -Wextra -Werror $(QNX_CHECK_CPPFLAGS) $$f || exit 1; \
+	done; echo "qnx-check: $(words $(QNX_CHECK_SRC)) files OK against the QNX 8.0 stub headers (not a qcc build)"
 
 clean:
 	rm -rf build/host build/qnx

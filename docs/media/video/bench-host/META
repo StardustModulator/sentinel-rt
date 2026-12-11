@@ -1,0 +1,1 @@
+Linux host, no RT (not root: no SCHED_FIFO), 6.12.115+ x86_64, 2026-12-11: N=200 bench/run-bench.sh, and N=200 HOG_THREADS=2 HOG_PRIO=45 (hogs at normal priority on this host)

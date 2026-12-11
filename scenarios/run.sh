@@ -26,7 +26,8 @@
 # prints a summary. Exit status 0 only if every scenario passed.
 set -u
 
-HERE=$(cd "$(dirname "$0")" && pwd)
+case $0 in */*) HERE=${0%/*} ;; *) HERE=. ;; esac   # no dirname (toybox on QNX)
+HERE=$(cd "$HERE" && pwd)
 ROOT=$(cd "$HERE/.." && pwd)
 PROFILE=${SRT_PROFILE:-strict}
 BIN=
