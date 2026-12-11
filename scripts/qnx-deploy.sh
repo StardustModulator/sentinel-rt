@@ -56,7 +56,8 @@ if [ "${NO_BUILD:-0}" != 1 ]; then
     qcc -V >"$OUT/qcc-version.txt" 2>&1 || true
     set +e
     {
-        echo "\$ make TARGET=qnx"
+        echo "\$ rm -rf build/qnx && make TARGET=qnx"
+        rm -rf build/qnx
         make TARGET=qnx 2>&1
         rc=$?
         mkdir -p build/qnx/minimal
@@ -137,4 +138,4 @@ cat "$OUT/MANIFEST" 2>/dev/null | awk '$2 != 0 {print "  non-zero exit: " $0}'
 grep -h '^uname_s=' "$OUT/meta.txt" 2>/dev/null || echo "  no meta.txt: the capture did not run" >&2
 echo
 echo "next: python3 scripts/qnx-fill-docs.py $OUT"
-echo "      (optional notes it pastes as is: $OUT/notes/portability.md, snags.md, qsc.md)"
+echo "      (optional notes it pastes next to the facts: $OUT/notes/portability.md, snags.md)"

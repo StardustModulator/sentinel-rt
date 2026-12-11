@@ -40,8 +40,9 @@ for f in uname test_core test_ipc test_kin test_arm test_tel test_integration st
     echo "$f 0" >>"$C/MANIFEST"
 done
 echo "test_ipc 0" >>"$C/MANIFEST"
+echo "hog 1" >>"$C/MANIFEST"   # a failed step must be reported
 printf '$ mkqnximage --getip\n192.0.2.1 (FAKE-TEST-CAPTURE)\n' >"$C/getip.txt"
-printf 'FAKE-TEST-CAPTURE build log\n  LINK build/qnx/bin/sentinel\n' >"$C/build-qnx.log"
+printf 'FAKE-TEST-CAPTURE build log\n  LINK build/qnx/bin/sentinel\nexit status: 0\n' >"$C/build-qnx.log"
 printf '$ file build/qnx/bin/sentinel\nFAKE-TEST-CAPTURE ELF\n' >"$C/file-sentinel.txt"
 cat >"$C/scenarios-summary.txt" <<'EOF'
 == Summary: 10 passed, 1 failed, 0 retried (profile strict)
@@ -81,7 +82,7 @@ cat "$T/out.txt" | sed 's/^/       /'
 CL=$T/root/docs/codelab/CODELAB.md SU=$T/root/docs/devpost/SUBMISSION.md SC=$T/root/docs/video/SCRIPT.md
 for id in codelab-uname codelab-minimal codelab-test-core codelab-test-ipc codelab-status codelab-stall \
           codelab-hog codelab-wedge codelab-devsentinel codelab-bench codelab-scene8 codelab-dashboard \
-          codelab-banner; do
+          codelab-snags codelab-banner; do
     check "$id filled" "! grep -q 'TODO-QNX\[$id\]' '$CL'"
 done
 for id in submission-numbers submission-accomplish submission-portability submission-evidence \
@@ -89,8 +90,10 @@ for id in submission-numbers submission-accomplish submission-portability submis
     check "$id filled" "! grep -q 'TODO-QNX\[$id\]' '$SU'"
 done
 check "script-bench-n / -max filled" "grep -q 'Over 7 injected stalls on QNX, the worst reaction was 4,321 microseconds' '$SC'"
-check "markers without input stay (snags, qsc menus, live video)" \
-    "grep -q 'TODO-QNX\[codelab-snags\]' '$CL' && grep -q 'TODO-QNX\[codelab-qsc-menus\]' '$CL' && grep -q 'TODO-QNX\[script-live\]' '$SC'"
+check "only the live re-record marker stays" \
+    "[ \"\$($FILL --check --root '$T/root' | tail -1)\" = '1 open TODO-QNX marker(s)' ] && grep -q 'TODO-QNX\[script-live\]' '$SC'"
+check "a failed target step is reported" "grep -q 'steps that failed on the target: .hog. (exit 1' '$CL' && grep -q 'steps that failed on the target' '$SU'"
+check "notes are pasted next to the facts" "grep -q 'FAKE-TEST-CAPTURE: no portability fix needed' '$SU'"
 check "every opening marker has its END (or neither)" \
     "[ \$(grep -c 'TODO-QNX\[' '$CL') = \$(grep -c 'END-QNX\[' '$CL') ] && [ \$(grep -c 'TODO-QNX\[' '$SU') = \$(grep -c 'END-QNX\[' '$SU') ]"
 check "the host draft banner is gone from the codelab top" "! sed -n 1,12p '$CL' | grep -q 'Draft: host data'"

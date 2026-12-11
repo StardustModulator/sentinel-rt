@@ -65,8 +65,15 @@ machine you can `ssh` into.
 **Why it matters.** QNX SDP 8.0 is free for non-commercial use through the *QNX Everywhere*
 programme. Everything in this codelab runs in QEMU, so you need no target hardware.
 
-The steps below follow the official QNX pages (read 2026-12-03). Where a page does not state a
-detail, this codelab says so instead of guessing.
+The steps below follow the official QNX pages (read 2026-12-03 and 2026-12-11). Where a page
+does not state a detail, this codelab says so instead of guessing.
+
+**Which host.** The [SDP 8.0 release notes](https://www.qnx.com/developers/docs/relnotes8.0/com.qnx.doc.release_notes/topic/sdp8_rn.html)
+list Windows 11 / 10, Ubuntu 22.04 / 20.04 and RHEL 9 as hosts, and the
+[SDP 8.0 quickstart](https://qnx.com/developers/docs/8.0/com.qnx.doc.qnxsdp.quickstart/topic/install_host.html)
+says *"QNX SDP 8.0 doesn't support macOS"* and *"isn't supported on host systems that use ARM
+processors"*. This codelab uses an **x86_64 Ubuntu 22.04** host, which is also what the QEMU
+pages describe.
 
 ### 0.1 Account and free licence
 
@@ -85,16 +92,15 @@ detail, this codelab says so instead of guessing.
 4. **Install the QNX Software Center (QSC)**, the installer that *"allows you to install the
    QNX Software Development Platform (SDP) and pre-built packages."* It is linked from your
    myQNX account and the QNX developer pages.
-5. In QSC, **install QNX Software Development Platform 8.0**. The QNX pages give the typical
+5. In QSC, **install QNX Software Development Platform 8.0**: the
+   [QSC user's guide](https://qnx.com/developers/docs/qsc/com.qnx.doc.qsc.user_guide/topic/install_qnx_sdp.html)
+   says to *"click Add Installation"* and that *"You need a valid license key to install QNX
+   SDP"*, so the licence from 0.1 must be in your account first. The QNX pages give the typical
    install location as `~/qnx800`; this codelab assumes it.
 6. *Optional:* the prebuilt Quick Start Target Image for QEMU is the QSC package
    **`com.qnx.qnx800.quickstart.qemu`** (it lands under `~/qnx800/images/qemu`). This codelab
    builds its own image with `mkqnximage` instead (0.4), so you can skip it.
 
-<!-- TODO-QNX[codelab-qsc-menus]: during the dry run, record the exact QSC menu path for adding the licence and installing SDP 8.0 (the official pages read on Dec 3 do not name the menus), and the QSC version used. -->
-> **Draft: host data, to be replaced with a QNX 8.0 run.** The QSC menu names for steps 4 and 5
-> will be filled in from the dry run; the official pages we read do not name them.
-<!-- END-QNX[codelab-qsc-menus] -->
 
 ### 0.3 QEMU on the host
 

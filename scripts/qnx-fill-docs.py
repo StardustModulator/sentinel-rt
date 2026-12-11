@@ -7,8 +7,8 @@
 
 CAPTURE_DIR is what scripts/qnx-capture.sh wrote on the target, plus the host-side
 files scripts/qnx-deploy.sh adds (build-qnx.log, file-sentinel.txt, getip.txt,
-qcc-version.txt, dashboard-qnx-live.png). Optional hand-written notes, used as is:
-notes/portability.md, notes/snags.md, notes/qsc.md.
+qcc-version.txt, dashboard-qnx-live.png). Optional hand-written notes, pasted as is
+next to the facts the capture gives: notes/portability.md, notes/snags.md.
 
 Markers look like this in docs/codelab/CODELAB.md, docs/devpost/SUBMISSION.md and
 docs/video/SCRIPT.md:
@@ -136,6 +136,27 @@ class Filler:
         t = self.c.text("notes/" + name)
         return t or None
 
+    def run_facts(self):
+        """build result + any step that failed on the target, from the capture alone"""
+        c = self.c
+        if not c.has("build-qnx.log"):
+            return None
+        log = c.text("build-qnx.log")
+        m = re.search(r"exit status: (\d+)", log)
+        warnings = len(re.findall(r"warning:", log))
+        build = ("`make TARGET=qnx` (`-Werror`) %s, %d compiler warning(s)"
+                 % ("succeeded" if m and m.group(1) == "0" else "exited %s" % (m.group(1) if m else "?"),
+                    warnings))
+        failed = []
+        for name, rc in sorted(c.rc.items()):
+            if rc == 0 or name == "pidin-info":
+                continue
+            first = next((l for l in c.text(name + ".txt").splitlines()[1:] if l.strip()), "")
+            failed.append("`%s` (exit %d%s)" % (name, rc, ": " + first.strip()[:100] if first else ""))
+        return (build + "; " + ("steps that failed on the target: " + ", ".join(failed)
+                                if failed else "every captured step on the target succeeded")
+                + " (`docs/qnx-run/MANIFEST`).")
+
     def bench_summary(self):
         q, h, sc = self.c.bench("bench.txt"), self.c.bench("bench-hog.txt"), self.c.scenarios()
         if "HOLD" not in q or "HOLD" not in h or not sc:
@@ -186,10 +207,12 @@ class Filler:
                     "QNX target's telemetry (%s, captured %s by `scripts/qnx-deploy.sh`).*"
                     % (img, c.platform, c.date))
         if mid == "codelab-snags":
+            facts = self.run_facts()
+            if facts is None:
+                return None
             n = self.note("snags.md")
-            return n and "Snags from the first QNX run (%s):\n\n%s" % (c.date, n)
-        if mid == "codelab-qsc-menus":
-            return self.note("qsc.md")
+            return ("From the first QNX run (%s): %s" % (c.date, facts)
+                    + ("\n\nNoted during that run:\n\n" + n if n else ""))
         if mid == "codelab-scene8":
             if not self.bench_summary():
                 return None
@@ -209,8 +232,11 @@ class Filler:
             sc = c.scenarios()
             return sc and "; on QNX 8.0 in QEMU, %d/%d" % sc
         if mid == "submission-portability":
+            facts = self.run_facts()
+            if facts is None:
+                return None
             n = self.note("portability.md")
-            return n and "- **First QNX build and run.** " + n
+            return "- **First QNX build and run.** " + (n + " " if n else "") + facts
         if mid == "submission-evidence":
             need = ["build-qnx.log", "file-sentinel.txt", "uname.txt"]
             if not all(c.has(f) for f in need):
@@ -412,7 +438,8 @@ def main():
     left = [m for m in open_markers(root) if a.dry_run is False or m[2] not in f.filled]
     for d, i, mid in left:
         print("still open: %s:%d  %s" % (d, i, mid))
-    print("%d marker(s) left (they need a person: notes/*.md in the capture, or a recording)" % len(left)
+    print("%d marker(s) left: they need a person at the target (e.g. re-recording the live video "
+          "shots, SHIVA-STEPS.md step f)" % len(left)
           if left else "no TODO-QNX marker left")
     return 0
 

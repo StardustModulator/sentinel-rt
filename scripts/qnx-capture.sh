@@ -18,7 +18,7 @@
 # Exit codes go to MANIFEST. Nothing here is edited by hand afterwards:
 # scripts/qnx-fill-docs.py reads the files as they are.
 set -u
-cd "$(dirname "$0")"
+case $0 in */*) cd "${0%/*}" ;; esac   # no dirname: it is a toybox command on QNX
 HERE=$(pwd)
 BIN=$HERE/bin
 STAMP=$(date -u +%Y%m%dT%H%M%SZ)
@@ -133,7 +133,8 @@ cap devsentinel 'echo estop > /dev/sentinel'
 cap devsentinel 'head -3 /dev/sentinel'
 cap devsentinel './bin/faultinj kill armsim'
 sleep 1
-cap devsentinel 'echo reset > /dev/sentinel'   # refused: controller not reporting -> EBUSY
+# refused while the controller is down (EBUSY); the refusal is the expected outcome
+cap devsentinel 'echo reset > /dev/sentinel || echo "(write refused, exit status $?: expected, the controller is not reporting)"'
 cap devsentinel 'head -3 /dev/sentinel'
 log_since devsentinel
 
@@ -163,7 +164,7 @@ fi
 
 # ---- pack ------------------------------------------------------------------
 rm -f "$OUT/.run-target.out"
-D=$(dirname "$OUT"); B=$(basename "$OUT")
+D=${OUT%/*}; B=${OUT##*/}
 if (cd "$D" && tar -cf "$B.tar" "$B"); then
     gzip -f "$D/$B.tar" 2>/dev/null && TARBALL=$D/$B.tar.gz || TARBALL=$D/$B.tar
     say "wrote $TARBALL"
