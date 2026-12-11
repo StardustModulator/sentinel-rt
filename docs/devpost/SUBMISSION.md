@@ -1,4 +1,4 @@
-# Devpost submission text (draft)
+# Devpost submission text (final draft)
 
 <!-- TODO-QNX[submission-banner]: before submitting, replace every host number in "What it does" and "Accomplishments" with the QNX run's numbers (keep host numbers only as the labelled baseline), and delete this banner. -->
 > **Draft: host data, to be replaced with a QNX 8.0 run.**
@@ -229,6 +229,9 @@ N=500 ./run-bench.sh ./bin               # reaction-latency benchmark
 
 # Dashboard on the host
 python3 host/viz/viz.py --bind 0.0.0.0   # http://127.0.0.1:8080/
+
+# Steps 2-4 plus every captured output, in one command from the build host
+scripts/qnx-deploy.sh <target-ip>        # build, deploy, run scripts/qnx-capture.sh as root, fetch
 
 # Linux host build (simulation and tests only, no QNX needed)
 make && make test && ./scripts/demo-host.sh
