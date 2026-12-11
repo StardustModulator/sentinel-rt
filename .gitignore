@@ -14,3 +14,4 @@ qnx800/
 qnx-target/
 *.qcow2
 *.img
+!docs/qnx-run/*.log

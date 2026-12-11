@@ -6,8 +6,6 @@
 > table says so, always with its on-screen label. The official rules ask for footage of the
 > project running on its target and a video under 3 minutes.
 
-<!-- TODO-QNX: once the QNX run exists, re-time every shot against the real recordings and replace the bracketed numbers in the voiceover with the measured QNX values. -->
-
 - **Target length:** 2:45 (window 2:30 to 2:50; hard limit 3:00, rule: under 3 minutes).
 - **Voiceover budget:** about 150 words per minute. 2:45 of picture holds ~410 words; this
   script uses **366 words** of voiceover so the live segment has room to breathe.
@@ -39,7 +37,7 @@ Times are cumulative. Word counts are for the voiceover cell only.
 | 7 | 1:29–1:41 | Q: restart, `echo reset > /dev/sentinel`, then `slay armsim`. L: SAFE_STOP, latched. | Q + L | "Reset is a write to the device. Now I kill the controller outright. Its deadline passes, safe stop, and it stays latched until an operator resets it." | 27 | *`slay armsim` → SAFE_STOP (latched)* |
 | 8 | 1:41–1:50 | Q: `./bin/faultinj hog --threads 2 --prio 55 --for 3000`. L: controller starved; sentinel reacts; supervisor loop gap stays near its tick. | Q + L | "A CPU hog above the controller, below the supervisor. The controller starves; the supervisor still runs on time." | 18 | *CPU hog at priority 55: the sentinel at 60 still on time* |
 | 9 | 1:50–1:55 | Q: `echo estop > /dev/sentinel`. L: ESTOP: operator. | Q + L | "And any shell is an emergency stop button." | 8 | *`echo estop > /dev/sentinel`* |
-| 10 | 1:55–2:17 | Benchmark: histogram of detect → ack latency on QNX, bound line, p50 / p99 / **max** numbers; then the Linux-host histogram beside it, labelled "Linux host, no RT". | D (from bench CSVs) | "Safety is about the worst case, not the average. Over [N] injected stalls on QNX, the worst reaction was [max] microseconds. On a general-purpose Linux host, the median looks similar, but under load the tail stretches into milliseconds." | 38 | *Reaction latency: p50 · p99 · max (QNX 8.0 vs Linux host)* |
+| 10 | 1:55–2:17 | Benchmark: histogram of detect → ack latency on QNX, bound line, p50 / p99 / **max** numbers; then the Linux-host histogram beside it, labelled "Linux host, no RT". | D (from bench CSVs) | "Safety is about the worst case, not the average. Over <!-- TODO-QNX[script-bench-n]: N from the QNX bench -->[N]<!-- END-QNX[script-bench-n] --> injected stalls on QNX, the worst reaction was <!-- TODO-QNX[script-bench-max]: max from the QNX bench -->[max]<!-- END-QNX[script-bench-max] --> microseconds. On a general-purpose Linux host, the median looks similar, but under load the tail stretches into milliseconds." | 38 | *Reaction latency: p50 · p99 · max (QNX 8.0 vs Linux host)* |
 | 11 | 2:17–2:35 | Text card over the arm diagram: "Research and education project. Not a medical device." Then the 11 scenarios list from `scenarios/README.md`, all ticked. | T, D | "Teleoperated surgery and assistive robots need exactly this: isolation, deterministic scheduling, and reactions you can measure. Sentinel-RT is a research prototype, not a medical device. Eleven fault scenarios are scripted, and every one is checked." | 35 | *Research / education only · not a medical device* |
 | 12 | 2:35–2:47 | End card: repository URL, codelab URL, "Built on QNX 8.0". | T | "The code is open source, and the codelab teaches you to build this watchdog yourself on QNX 8.0. Links below." | 20 | *github.com/StardustModulator/sentinel-rt · codelab: docs/codelab* |
 | | **2:47** | | | **Total** | **346** + intro lines below | |
@@ -97,10 +95,18 @@ labelled "QNX 8.0: pending" and the voiceover drops the QNX numbers.
 
 ## What must be (re-)recorded on QNX
 
-<!-- TODO-QNX: record shots 4-9 live on the QEMU VM with the dashboard fed by the target (platform strip "QNX ... native"). -->
-<!-- TODO-QNX: produce shot 10 from real QNX bench CSVs (`N=500 ./run-bench.sh ./bin` with and without `HOG_THREADS=2 HOG_PRIO=45`) and fill [N] and [max] in the voiceover. -->
-<!-- TODO-QNX: confirm the 10 ms ack deadline and 5/25 ms controller deadlines said in shots 6-7 match the QNX run's sentinel log; change the voiceover if the QNX run used different values. -->
-> **Draft: host data, to be replaced with a QNX 8.0 run.**
+<!-- TODO-QNX[script-live]: record shots 4-9 live on the QEMU VM with the dashboard fed by the target (platform strip "QNX ... native"), then rebuild the cut with scripts/make-video.sh (docs/media/video/README.md). Needs the target and a person at the screen; cannot be auto-filled. -->
+> **Host stand-in until then.** The silent cut in `docs/media/video/` uses the Linux-host
+> replay for shots 4 to 9, labelled on screen.
+<!-- END-QNX[script-live] -->
+
+Deadlines said in shots 6 and 7, checked against the code on 2026-12-11: ack deadline 10 ms
+and keepalive 100 ms are the sentinel's defaults (`src/sentinel/sentinel_main.c`, `main`);
+controller heartbeat deadlines 5 ms (warn) and 25 ms (stop) are the defaults in
+`srt_cfg_default` (`src/sentinel/sentinel_core.c`); `qnx/run-target.sh` starts the sentinel
+with those defaults, and `scenarios/run.sh` passes the same 5 / 25 / 10 ms on QNX (the Linux
+host uses 20 / 150 / 20 ms). The bracketed `[N]` and `[max]` in shot 10 are filled from the
+QNX benchmark by `scripts/qnx-fill-docs.py`.
 
 | Shot | Must show (from the QNX run) | Host stand-in today |
 | --- | --- | --- |
