@@ -178,7 +178,7 @@ device standard.
 | `MsgReceive`, `MsgReply`, `MsgError` | `src/common/sipc_qnx.c` | `sipc_receive`, `sipc_reply` | the single receive loop; `_PULSE_CODE_DISCONNECT` / `_PULSE_CODE_UNBLOCK` (`MsgError(rcvid, -1)`) / `_PULSE_CODE_COIDDEATH` handling; system messages rejected |
 | `MsgSend` + `TimerTimeout(_NTO_TIMEOUT_SEND \| _NTO_TIMEOUT_REPLY)` | `src/common/sipc_qnx.c` | `sipc_send` | setpoints (teleop → armsim), joint state (armsim → sentinel), operator requests; never towards a process that may hang |
 | `TimerTimeout(_NTO_TIMEOUT_RECEIVE)` | `src/common/sipc_qnx.c` | `sipc_receive` | bounded receive |
-| `MsgSendPulse` | `src/common/sipc_qnx.c` `sipc_send_pulse`; used in `src/teleop/teleop.c`, `src/armsim/armsim.c` (`control_thread`), `src/sentinel/sentinel_main.c` (`send_cmd`, `on_ack_deadline`) | | heartbeats, arm commands and their acks |
+| `MsgSendPulse` | `src/common/sipc_qnx.c`; `src/teleop/teleop.c`, `src/armsim/armsim.c`, `src/sentinel/sentinel_main.c` | `sipc_send_pulse`; `control_thread`; `send_cmd`, `on_ack_deadline` | heartbeats, arm commands and their acks |
 | `ConnectAttach(0, pid, chid, _NTO_SIDE_CHANNEL, _NTO_COF_CLOEXEC)`, `ConnectDetach` | `src/common/sipc_qnx.c` | `sipc_connect_addr`, `sipc_timer_create` | the supervisor's never-blocking command connection to armsim; timer self-connection |
 | `name_open` / `name_close` | `src/common/sipc_qnx.c` | `sipc_connect`, `sipc_disconnect` | clients connecting by name |
 | `timer_create(CLOCK_MONOTONIC)` + `SIGEV_PULSE_INT_INIT`, `timer_settime(TIMER_ABSTIME)`, `timer_delete` | `src/common/sipc_qnx.c` | `sipc_timer_create`, `sipc_timer_arm_abs`, `sipc_timer_destroy` | per-source deadline timers, ack deadline, supervisor tick: all pulses on the supervisor's channel |

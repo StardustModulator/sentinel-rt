@@ -438,7 +438,7 @@ if (sen && sipc_send_pulse(sen, SRT_PULSE_HB_TELEOP, (int)(seq & 0x7fffffff)) !=
 
 The arm's heartbeat is sent **from inside its 1 kHz control loop**, so it proves that loop
 runs, not just that the process exists ([`src/armsim/armsim.c`](../../src/armsim/armsim.c),
-line 145):
+line 146):
 
 ```c
 /* heartbeat from the control loop itself: proves the loop is alive */
@@ -466,7 +466,7 @@ static void on_heartbeat(sentinel_t *s, srt_source_t src, int64_t now)
 
 ### Run it
 
-On the VM (or the host: `make && build/host/bin/...`):
+On the VM (on the host, `./scripts/demo-host.sh` starts the same system):
 
 ```sh
 cd /data/home/root/sentinel-rt
@@ -645,7 +645,7 @@ that receives a message (or a pulse) runs at the **sender's priority** until it 
 ### The code
 
 Setting the calling thread's priority ([`src/common/srt_util.c`](../../src/common/srt_util.c),
-line 67):
+`srt_rt_self`, line 74):
 
 ```c
 int rc = pthread_setschedparam(pthread_self(), SCHED_FIFO, &sp);
@@ -915,6 +915,7 @@ demand: RUN (none)
 latched: RUN (none)
 ...
 $ echo estop > dev/sentinel.ctl
+$ head -3 dev/sentinel
 state: ESTOP
 cause: operator
 demand: RUN (none)
@@ -972,6 +973,7 @@ cases that hurt.
 On the VM, as root, from the deployed directory:
 
 ```sh
+./run-target.sh stop                                        # the scenarios start their own system
 ./scenarios/run.sh --bin ./bin                              # all 11, strict profile
 N=500 ./run-bench.sh ./bin
 N=500 HOG_THREADS=2 HOG_PRIO=45 ./run-bench.sh ./bin
@@ -1111,7 +1113,7 @@ manager.
 | Port 8080 or 47000 already in use | `viz.py --http-port 8081 --udp-port 47001` and pass the same port to `sentinel --telemetry`. |
 | A strict scenario fails with a huge `supervisor_loop_gap_max_ms` on Linux | The whole host stalled (other load). Re-run on a quiet machine, or use `--profile ci`, which reports such runs as INCONCLUSIVE and retries once. |
 
-<!-- TODO-QNX[codelab-snags]: add every snag hit during the Dec 10 dry run (exact error text and fix). -->
+<!-- TODO-QNX[codelab-snags]: add every snag hit during the first QNX dry run (exact error text and fix). -->
 > **Draft: host data, to be replaced with a QNX 8.0 run.** This table will gain the real
 > errors from the first QNX dry run.
 <!-- END-QNX[codelab-snags] -->

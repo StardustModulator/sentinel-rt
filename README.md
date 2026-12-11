@@ -19,7 +19,7 @@ no matter what the rest of the system is doing.
 | Need | QNX 8.0 mechanism used |
 | --- | --- |
 | Fault isolation: a crashed teleop or controller must not take down the safety monitor | Microkernel, separate processes |
-| Synchronous, priority-inheriting command path | Native message passing (`MsgSend` / `MsgReceive` / `MsgReply`) |
+| Command path that can never block the supervisor | Pulses over `ConnectAttach` (`MsgSendPulse`) + an ack deadline; `MsgSend` / `MsgReceive` / `MsgReply` only towards the supervisor |
 | Cheap, non-blocking heartbeats | Pulses (`MsgSendPulse`) |
 | Deadline timers that fire as messages | `timer_create` + `SIGEV_PULSE` |
 | Deterministic scheduling | `SCHED_FIFO` priorities, `clock_nanosleep(TIMER_ABSTIME)` |
@@ -112,7 +112,7 @@ qnx/deploy.sh <target-ip>  # scp to the target; see qnx/README.md for mkqnximage
 
 - QNX version: QNX SDP 8.0 (QNX OS 8.0)
 - Target: QEMU x86_64 image built with `mkqnximage --type=qemu --arch=x86_64`
-- Toolchain: `qcc` (GCC 12.2 based), `-Vgcc_ntox86_64`
+- Toolchain: `qcc` (GCC 12 based; unverified until the first build), `-Vgcc_ntox86_64`
 
 ## Dashboard
 
@@ -165,39 +165,44 @@ python3 host/viz/viz.py --replay-list FILE               # scenario/step/fault m
 
 ## Docs
 
-Drafts, kept in the repository only (nothing has been posted or submitted). Their outputs and
-numbers come from the Linux host build; each spot a QNX 8.0 run must replace is marked
-`TODO-QNX` (`git grep -n TODO-QNX`).
+Final drafts, kept in the repository only (nothing has been posted or submitted). Their outputs
+and numbers come from the Linux host build until the QNX run is captured; each spot a QNX 8.0
+run fills is marked `<!-- TODO-QNX[id] -->` (`python3 scripts/qnx-fill-docs.py --check` lists
+them).
 
 | Document | What |
 | --- | --- |
+| [SHIVA-STEPS.md](SHIVA-STEPS.md) | The remaining steps that need a person (licence, SDP, QNX run, voiceover, publish, submit), with times and do-by dates in IST |
 | [docs/codelab/CODELAB.md](docs/codelab/CODELAB.md) | Codelab: *Build a deadline-guaranteed safety watchdog on QNX 8.0* (prerequisites, 8 steps, troubleshooting), with a standalone example in [docs/codelab/minimal/](docs/codelab/minimal/) |
-| [docs/video/SCRIPT.md](docs/video/SCRIPT.md) | Demo video script (2:47), recording checklist, what to re-record on QNX |
+| [docs/video/SCRIPT.md](docs/video/SCRIPT.md) | Demo video script, recording checklist, what to re-record on QNX |
+| [docs/media/video/](docs/media/video/) | Silent cut of the demo video (Linux-host replay, labelled), voiceover subtitles, how to rebuild it (`scripts/make-video.sh`) |
 | [docs/devpost/SUBMISSION.md](docs/devpost/SUBMISSION.md) | Devpost text field by field, QNX evidence, pre-submit checklist |
 | [docs/qnx-api-review.md](docs/qnx-api-review.md) | Every QNX call checked against the QNX 8.0 docs |
 
+### The QNX run in three commands
+
+```sh
+source ~/qnx800/qnxsdp-env.sh
+scripts/qnx-deploy.sh [vm-ip]                         # build, deploy, capture on the VM as root, fetch
+python3 scripts/qnx-fill-docs.py build/qnx-capture/latest   # paste the real outputs into the docs
+```
+
+`scripts/qnx-capture.sh` (POSIX sh, runs on the target) writes one file per output the docs
+need; `scripts/qnx-fill-docs.py` refuses any capture whose `uname -s` is not `QNX`.
+
 ## Status
 
-As of 2026-12-03 (branch `core-v0`):
+As of 2026-12-11 (branch `finish-dec11`):
 
 - **Working on the Linux host, covered by `make test` and CI:** the rule engine and state
-  machine (23 unit tests: every escalation edge, latching, hysteresis, reset/grace, no-fly
-  zone); the IPC shim (send/receive/reply, pulses, timeouts, timer pulses); arm dynamics and
-  kinematics; and an integration test that runs the real processes. In that test a teleop
-  stall is detected at the 50 ms deadline and the arm acknowledges HOLD within tens of µs,
-  and a killed controller is detected at its 150 ms deadline (SAFE_STOP, latched until reset).
-- **`scripts/demo-host.sh`** runs nine fault scenarios end to end: stall, slow link, lossy
-  link, CPU hog, controller runaway, controller hang, controller crash, no-fly zone and
-  operator E-stop. Each one is checked.
-- **Host baseline from `latbench`** (non-RT Linux, no `SCHED_FIFO`): detect → arm-ack
-  latency p50 ≈ 20–30 µs, with a long tail into the milliseconds. A few commands miss the
-  2 ms ack timeout. This is the tail the QNX numbers are meant to beat.
-- **Not yet built or run on QNX.** The QNX code paths (`src/common/sipc_qnx.c`,
-  `src/resmgr/resmgr_qnx.c`) are written against the QNX 8.0 docs and pass a syntax-only
-  check against stub headers, but have never seen `qcc` or a target. Known risks are listed
-  in [qnx/README.md](qnx/README.md).
-- Next: first `qcc` build and QEMU run, then benchmarks on QNX under `hogs`, the codelab,
-  and the video.
+  machine, the IPC shim (with the QNX REPLY-blocked semantics), arm dynamics and kinematics,
+  telemetry, a multi-process integration test, the dashboard (self-test and headless Chrome),
+  and the doc filler against a fake capture. `scripts/demo-host.sh` runs all 11 fault
+  scenarios (strict profile: 11/11 on a quiet host).
+- **Not yet built with `qcc` or run on QNX** (no licence / SDP yet). The QNX code paths are
+  written against the QNX 8.0 docs ([docs/qnx-api-review.md](docs/qnx-api-review.md)) and pass
+  `make qnx-check`, a syntax check against stub headers transcribed from those docs; that is
+  not a QNX build. The whole target run is one command once the SDP is installed (above).
 
 ## Licence
 
