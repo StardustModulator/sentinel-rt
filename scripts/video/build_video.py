@@ -35,7 +35,7 @@ FONTS_CSS = "file://" + os.path.join(ROOT, "host/viz/design/fonts.css")
 ASSETS = os.path.join(ROOT, "docs/codelab/assets")
 W, H, FPS = 1920, 1080, 30
 DASH_FPS = 30            # captured dashboard frames per second
-REPO_URL = os.environ.get("REPO_URL", "github.com/<owner>/qnx-sentinel-rt")
+REPO_URL = os.environ.get("REPO_URL", "github.com/StardustModulator/sentinel-rt")
 HONEST = "Linux host replay · QNX re-record pending"
 
 # ---------------------------------------------------------------- shot plan

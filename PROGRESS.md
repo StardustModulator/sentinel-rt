@@ -180,3 +180,5 @@ Done (small commits on finish-dec11; Sylvie pushes / opens the PR):
   `$(wildcard)`, so its qnx-check checks 0 files). Machine load from other projects reached ~120 during the session.
 Next (Shiva, see SHIVA-STEPS.md): licence + SDP on the x86_64 Ubuntu machine by Sat Dec 12 noon IST, then
 `scripts/qnx-deploy.sh`, `scripts/qnx-fill-docs.py`, re-record, voiceover, public repo, YouTube, submit by Tue Dec 15 6 PM IST.
+
+- Dec 11, ~6:05 PM IST (Sylvie review): a leftover video rebuild rewrote docs/media after Claude finished; restored the committed media. The end card showed the placeholder github.com/<owner>/qnx-sentinel-rt: re-rendered only shot 12 with github.com/StardustModulator/sentinel-rt (shots 1-11 bit-identical, PSNR inf), default REPO_URL updated in scripts.

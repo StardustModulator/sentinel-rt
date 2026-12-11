@@ -4,7 +4,7 @@
 #
 #   ./scripts/make-video.sh
 #   env: WORK=/tmp/srtfin/video/work  JOBS=8  BENCH=1 (0: reuse WORK/bench)
-#        REPO_URL="github.com/<owner>/qnx-sentinel-rt"  (end card text)
+#        REPO_URL="github.com/StardustModulator/sentinel-rt"  (end card text)
 #
 # HONESTY: there is no QNX footage in this cut. Every dashboard shot is a replay
 # of host/viz/samples/host-scenarios-strict.jsonl.gz (a Linux-host recording)
