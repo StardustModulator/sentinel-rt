@@ -7,7 +7,9 @@
 #                               10.0.2.2) and to 127.0.0.1:47000
 #   ./run-target.sh stop
 set -eu
-cd "$(dirname "$0")"
+# ${0%/*} instead of $(dirname "$0"): dirname is a toybox command on QNX 8.0
+# and may not be in a minimal image; the expansion is built into ksh.
+case $0 in */*) cd "${0%/*}" ;; esac
 BIN=./bin
 export SENTINEL_RUN_DIR=${SENTINEL_RUN_DIR:-/tmp/sentinel-rt}
 mkdir -p "$SENTINEL_RUN_DIR"
@@ -20,7 +22,7 @@ HOST=${1:-10.0.2.2}
 
 "$BIN/sentinel" --telemetry "$HOST:47000" --telemetry 127.0.0.1:47000 \
     --events-csv "$SENTINEL_RUN_DIR/events.csv" >"$SENTINEL_RUN_DIR/sentinel.log" 2>&1 &
-sleep 0.2
+sleep 0.2 2>/dev/null || sleep 1 # fractional sleep only if the image's sleep takes it
 "$BIN/armsim" >"$SENTINEL_RUN_DIR/armsim.log" 2>&1 &
 "$BIN/sentinel-dev" >"$SENTINEL_RUN_DIR/sentinel-dev.log" 2>&1 &
 "$BIN/teleop" --path figure8 >"$SENTINEL_RUN_DIR/teleop.log" 2>&1 &

@@ -19,6 +19,7 @@
 
 #include <errno.h>
 #include <pthread.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -106,14 +107,22 @@ static int io_write(resmgr_context_t *ctp, io_write_t *msg, RESMGR_OCB_T *ocb)
         return ENOSYS;
 
     size_t nbytes = _IO_WRITE_GET_NBYTES(msg);
+    /* The guide's sample io_write: "Filter out malicious write requests that
+     * attempt to write more data than they provide in the message."
+     * (Same test, done in signed arithmetic so a short message cannot wrap.) */
+    int64_t avail =
+        (int64_t)ctp->info.srcmsglen - (int64_t)ctp->offset - (int64_t)sizeof(io_write_t);
+    if (avail < 0 || (uint64_t)nbytes > (uint64_t)avail)
+        return EBADMSG;
     char buf[64];
     size_t n = nbytes < sizeof buf - 1 ? nbytes : sizeof buf - 1;
     /* The data follows the io_write header; resmgr_msgget() copies what is
      * already in the receive buffer and MsgRead()s the rest (the docs prefer
-     * it to resmgr_msgread()). */
-    if (resmgr_msgget(ctp, buf, n, sizeof(msg->i)) == -1)
+     * it to resmgr_msgread()). It returns the number of bytes copied. */
+    ssize_t got = resmgr_msgget(ctp, buf, n, sizeof(msg->i));
+    if (got == -1)
         return errno;
-    buf[n] = '\0';
+    buf[(size_t)got < n ? (size_t)got : n] = '\0';
 
     int cmd = ctl_parse(buf);
     if (cmd <= 0)
@@ -150,6 +159,7 @@ int main(int argc, char **argv)
 
     iofunc_func_init(_RESMGR_CONNECT_NFUNCS, &connect_funcs, _RESMGR_IO_NFUNCS, &io_funcs);
     io_funcs.read = io_read;
+    io_funcs.read64 = io_read; /* as in the QNX 8.0 guide's sample io_read */
     io_funcs.write = io_write;
     iofunc_attr_init(&attr, S_IFCHR | 0666, NULL, NULL);
     attr.nbytes = 0;
