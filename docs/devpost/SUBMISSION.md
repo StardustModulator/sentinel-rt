@@ -325,17 +325,10 @@ have needed. The QNX evidence table above lists every file and function.
 Also before submitting: `python3 scripts/qnx-fill-docs.py --check` reports no open marker,
 links open in a private browser window, video plays logged-out.
 
-## Actions only Shiva can take (deadlines in IST)
+## Actions only Shiva can take
 
-Agents do not create accounts, accept licences, publish or submit anything.
-
-| By (IST) | Action | Why it blocks |
-| --- | --- | --- |
-| **Sat Dec 5** (earlier is better) | Create the myQNX account, get the free licence at qnx.com/getqnx, accept and deploy it; install the QNX Software Center and SDP 8.0 on the build machine (or decide who installs it there) | every QNX build, run, screenshot and the video depend on it |
-| Sat Dec 5 | Register for the hackathon on Devpost and set up the team (if not done) | the submission form |
-| Thu Dec 10 | Run (or watch) the codelab dry run on a clean QEMU image | replaces the codelab's host-only outputs |
-| Fri Dec 11 | Record the voiceover in your own voice (SCRIPT.md pre-flight) | video |
-| Sun Dec 13 | Review video cut, this text (incl. the AI-assistant sentence and team details) and the codelab; approve | final content |
-| **Mon Dec 14** | Approve and make the repository public; check About shows the MIT licence; add topics | rule: public repo with visible licence |
-| Mon Dec 14 | Upload the video to YouTube as **Public**; confirm < 3:00 and no copyright claims | rule: public video under 3 minutes |
-| **Tue Dec 15, 6:00 PM IST** | Submit on Devpost: fields from this file, category Robotics & Medical, both bonus prizes, codelab URL | hard deadline **Wed Dec 16, 12:30 AM IST** (Dec 15, 2:00 PM EST) |
+Agents do not create accounts, accept licences, publish or submit anything. The exact steps,
+with time estimates and do-by times in IST, are in [`SHIVA-STEPS.md`](../../SHIVA-STEPS.md):
+licence and SDP install, QEMU image, `make TARGET=qnx`, `scripts/qnx-deploy.sh`,
+`scripts/qnx-fill-docs.py`, voiceover, repository public, YouTube, and the Devpost submission
+by **Tue Dec 15, 6:00 PM IST** (hard deadline Wed Dec 16, 12:30 AM IST = Dec 15, 2:00 PM EST).
