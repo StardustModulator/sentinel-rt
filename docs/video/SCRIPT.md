@@ -1,13 +1,17 @@
-# Demo video script: Sentinel-RT (draft)
+# Demo video script: Sentinel-RT
 
-> **Draft: host data, to be replaced with a QNX 8.0 run.**
-> Nothing in this video has been recorded yet. The live segment (shots 4 to 9) and the numbers
-> (shot 10) **must** be recorded on QNX 8.0 in QEMU. Host footage may appear only where the
-> table says so, always with its on-screen label. The official rules ask for footage of the
-> project running on its target and a video under 3 minutes.
+> **Silent cut exists; QNX footage does not yet.**
+> [`docs/media/video/sentinel-rt-demo-silent.mp4`](../media/video/sentinel-rt-demo-silent.mp4)
+> follows this script shot by shot with the timings below (2:47), built by
+> `scripts/make-video.sh`. Its live segment (shots 4 to 9) is a **Linux-host replay**, labelled
+> on screen "Linux host replay · QNX re-record pending", and shot 10 shows "QNX 8.0: pending"
+> next to the host histograms. The live segment and the QNX numbers **must** be recorded on
+> QNX 8.0 in QEMU before submitting: the official rules ask for footage of the project running
+> on its target and a video under 3 minutes. The voiceover lines, timed to the cut, are in
+> [`voiceover.srt`](../media/video/voiceover.srt).
 
-- **Target length:** 2:45 (window 2:30 to 2:50; hard limit 3:00, rule: under 3 minutes).
-- **Voiceover budget:** about 150 words per minute. 2:45 of picture holds ~410 words; this
+- **Length:** 2:47, as cut (window 2:30 to 2:50; hard limit 3:00, rule: under 3 minutes).
+- **Voiceover budget:** about 150 words per minute. 2:47 of picture holds ~420 words; this
   script uses **366 words** of voiceover so the live segment has room to breathe.
 - **Voice:** Shiva, recorded in one take per segment (see [pre-flight](#pre-flight-for-shiva)).
 - **Music:** none. See the [rules](#no-third-party-music-or-marks).

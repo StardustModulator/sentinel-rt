@@ -1,0 +1,158 @@
+1
+00:00:00,400 --> 00:00:05,235
+A surgeon steers a robot arm
+over a network. The link drops.
+
+2
+00:00:05,235 --> 00:00:11,600
+For the next fraction of a second, the
+arm keeps doing the last thing it heard.
+
+3
+00:00:12,400 --> 00:00:17,881
+Sentinel-RT is a safety supervisor for
+teleoperated arms, built on QNX 8.0.
+
+4
+00:00:17,881 --> 00:00:22,777
+It is a separate, highest-priority
+process that watches every link,
+
+5
+00:00:22,777 --> 00:00:27,600
+and moves the arm to a safe state
+within a bounded, measured time.
+
+6
+00:00:28,400 --> 00:00:31,485
+Every component sends heartbeat pulses.
+
+7
+00:00:31,485 --> 00:00:38,130
+Each one re-arms a kernel timer whose expiry
+arrives as a message, in the same loop.
+
+8
+00:00:38,130 --> 00:00:40,899
+Commands to the arm are pulses too,
+
+9
+00:00:40,899 --> 00:00:45,724
+so the supervisor can never
+block on the thing it supervises.
+
+10
+00:00:45,724 --> 00:00:49,600
+If the arm doesn't confirm
+in time, it escalates.
+
+11
+00:00:50,400 --> 00:00:54,708
+[QNX take only] This is QNX 8.0
+in QEMU. Live, not a replay:
+
+12
+00:00:54,708 --> 00:00:58,082
+the dashboard is fed by
+the target's telemetry,
+
+13
+00:00:58,082 --> 00:01:01,600
+and the platform strip
+says what it's running on.
+
+14
+00:01:02,400 --> 00:01:07,187
+The safety interface is a resource
+manager: cat it for status.
+
+15
+00:01:07,187 --> 00:01:13,133
+Now I cut the operator link for 300
+milliseconds. Degraded at 25, hold at 50,
+
+16
+00:01:13,133 --> 00:01:14,600
+and back by itself.
+
+17
+00:01:15,400 --> 00:01:20,550
+Harder: the controller's command thread hangs,
+while its heartbeat still looks healthy.
+
+18
+00:01:20,550 --> 00:01:25,700
+The command isn't acknowledged within ten
+milliseconds, so the sentinel latches E-stop,
+
+19
+00:01:25,700 --> 00:01:28,600
+asserts the brake line,
+and kills the controller.
+
+20
+00:01:29,400 --> 00:01:36,059
+Reset is a write to the device. Now I kill
+the controller outright. Its deadline passes,
+
+21
+00:01:36,059 --> 00:01:40,600
+safe stop, and it stays latched
+until an operator resets it.
+
+22
+00:01:41,400 --> 00:01:47,088
+A CPU hog above the controller, below
+the supervisor. The controller starves;
+
+23
+00:01:47,088 --> 00:01:49,600
+the supervisor still runs on time.
+
+24
+00:01:50,400 --> 00:01:54,600
+And any shell is an emergency stop button.
+
+25
+00:01:55,400 --> 00:02:02,738
+Safety is about the worst case, not the
+average. Over [N] injected stalls on QNX,
+
+26
+00:02:02,738 --> 00:02:09,533
+the worst reaction was [max] microseconds.
+On a general-purpose Linux host,
+
+27
+00:02:09,533 --> 00:02:16,600
+the median looks similar, but under load
+the tail stretches into milliseconds.
+
+28
+00:02:17,400 --> 00:02:22,344
+Teleoperated surgery and assistive
+robots need exactly this: isolation,
+
+29
+00:02:22,344 --> 00:02:26,244
+deterministic scheduling, and
+reactions you can measure.
+
+30
+00:02:26,244 --> 00:02:30,283
+Sentinel-RT is a research
+prototype, not a medical device.
+
+31
+00:02:30,283 --> 00:02:34,600
+Eleven fault scenarios are
+scripted, and every one is checked.
+
+32
+00:02:35,400 --> 00:02:37,889
+The code is open source,
+
+33
+00:02:37,889 --> 00:02:46,600
+and the codelab teaches you to build this
+watchdog yourself on QNX 8.0. Links below.
