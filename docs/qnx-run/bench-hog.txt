@@ -1,0 +1,19 @@
+$ N=500 HOG_THREADS=2 HOG_PRIO=45 OUTDIR=/data/home/root/sentinel-rt/capture/bench ./run-bench.sh ./bin 2>/dev/null
+latbench: 500 teleop stalls of 80 ms (label qnx+hog2@45)
+
+Sentinel-RT reaction latency  [qnx+hog2@45]  500 stalls, 0 missed, 0 resets, 0 commands not acked within the sentinel's timeout (excluded below)
+  metric (us)                             n        p50        p99        max       mean
+  HOLD: detect -> arm ack               500      990.6     1227.6     2046.1      968.7
+  DEGRADED: detect -> arm ack           500      992.4     1261.0     2167.0      987.3
+  HOLD: timer lateness                  500      889.2     1098.0     1272.4      613.2
+  DEGRADED: timer lateness              500      860.6     1140.5     8317.0      600.2
+  HOLD: last heartbeat -> detect        500    50943.3    51142.8    51329.2    50656.0
+
+  detect -> ack latency histogram (HOLD, n=500)
+       64 - 128     us | 1
+      128 - 256     us |## 12
+      256 - 512     us | 1
+      512 - 1024    us |################################################## 312
+     1024 - 2048    us |############################ 174
+
+  wrote 1000 samples to /data/home/root/sentinel-rt/capture/bench/latency-qnx_hog2_45.csv

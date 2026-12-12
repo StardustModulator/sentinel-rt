@@ -1,0 +1,7 @@
+$ pidin info
+CPU:X86_64 Release:8.0.0  FreeMem:1842MB/2047MB BootTime:Dec 12 04:23:53 UTC 2026
+Processes: 23, Threads: 142
+Processor1: 686 AMD 686 F6M6S3 2395MHz FPU 
+Processor2: 686 AMD 686 F6M6S3 2395MHz FPU 
+Processor3: 686 AMD 686 F6M6S3 2395MHz FPU 
+Processor4: 686 AMD 686 F6M6S3 2395MHz FPU 

@@ -1,0 +1,5 @@
+$ ./bin/faultinj stall 300
+$ tail /tmp/sentinel-rt/sentinel.log   # lines written during this step
+[  1111.650] sentinel  RUN -> DEGRADED  cause=teleop_stale value=25.74ms  cmd=SLOW ack in 1051.6us timer_late=741.5us
+[  1111.676] sentinel  DEGRADED -> HOLD  cause=teleop_stale value=50.67ms  cmd=HOLD ack in 2331.2us timer_late=671.5us
+[  1112.187] sentinel  HOLD -> RUN  cause=none value=0  cmd=RUN ack in 1821.1us

@@ -1,0 +1,2 @@
+$ ./bin/test_tel
+test_tel: 8 tests, 50 checks, 0 failures

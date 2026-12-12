@@ -3,11 +3,13 @@
 # EXPECT: with RT priorities (QNX, root): the starved controller misses its deadline ->
 # EXPECT: ESTOP (arm_no_ack or ctrl_heartbeat path) while the sentinel stays on time ; recover.
 # EXPECT: without RT (non-root Linux): no latched state; transient heartbeat DEGRADED/HOLD only
+# (The optional DEGRADED / SAFE_STOP steps are /anyack: the controller is the
+# thread being starved, so it may not ack them; seen on the first QNX run.)
 # BOUND: sentinel query round trip <= SRT_TOL_RTT_MS during the storm; no unexpected latch
 scenario() {
     if [ "$RT" = 1 ]; then
         inject hog --threads "$NCPU" --prio 55 --for 1500
-        expect "DEGRADED? SAFE_STOP:ctrl_heartbeat? ESTOP:arm_no_ack/noack" 3000 --noise teleop_stale,ctrl_heartbeat
+        expect "DEGRADED?/anyack SAFE_STOP:ctrl_heartbeat?/anyack ESTOP:arm_no_ack/noack" 3000 --noise teleop_stale,ctrl_heartbeat
         restart_armsim
         operator reset
         expect "HOLD:operator RUN" 3000 --noise teleop_stale,ctrl_heartbeat

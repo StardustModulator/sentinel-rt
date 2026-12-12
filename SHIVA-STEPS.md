@@ -5,6 +5,14 @@ scripts, the silent video cut, the codelab and the Devpost text. What is left ne
 accounts, your licence, your QNX machine, your voice and your submit button**. Agents create
 no accounts, accept no licences, publish and submit nothing.
 
+> **Update Sat Dec 12, 2026 (IST): steps a to e are done by Sylvie on her box.** QNX SDP 8.0 was
+> installed with the QNX Software Center CLI into `~/qnx800` (qcc 12.2.0), a QEMU x86_64 image was
+> built with `mkqnximage`, `make TARGET=qnx` builds clean with `-Werror` (one resmgr fix), the
+> capture ran on the VM and `qnx-fill-docs.py` filled 24 of 25 markers (raw files in `docs/qnx-run/`).
+> **Every QNX timing is from an emulated QEMU VM with no KVM** and the docs say so next to each
+> number; scenarios used the `ci` profile (strict output kept too). Still yours: f (optional
+> live re-record, the one open marker `script-live`), g, h, i, j.
+
 **Hard deadline:** Devpost closes **Wed Dec 16, 12:30 AM IST** (Dec 15, 2:00 PM EST).
 **Our deadline:** submitted by **Tue Dec 15, 6:00 PM IST**.
 

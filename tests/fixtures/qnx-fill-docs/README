@@ -1,0 +1,3 @@
+Pre-fill copies of the three docs with their TODO-QNX markers (as of a941d06,
+before the first real QNX run filled the real ones). tests/test_qnx_fill.sh fills
+a temp copy of these from a FAKE capture.

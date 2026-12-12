@@ -25,6 +25,8 @@
 # order (each one starts from RUN and must leave the system in RUN), and
 # prints a summary. Exit status 0 only if every scenario passed.
 set -u
+# "$@" is written ${1+"$@"} below: under set -u, QNX 8.0's ksh treats an empty
+# "$@" as unset ("@: parameter not set"); found on the first QNX run.
 
 case $0 in */*) HERE=${0%/*} ;; *) HERE=. ;; esac   # no dirname (toybox on QNX)
 HERE=$(cd "$HERE" && pwd)
@@ -73,7 +75,9 @@ fi
 TELEOP_WARN_MS=25; TELEOP_HOLD_MS=50; TELEOP_STOP_MS=1000; KEEPALIVE_MS=100
 RT=0
 [ "$(id -u 2>/dev/null || echo 1)" = 0 ] && RT=1   # root: SCHED_FIFO priorities apply
-NCPU=$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 2)
+# QNX 8.0's getconf knows NPROCESSORS_ONLN but not the _-prefixed name (found
+# on the first QNX run: the CPU hog storm used 2 threads on a 4-CPU target).
+NCPU=$(getconf _NPROCESSORS_ONLN 2>/dev/null || getconf NPROCESSORS_ONLN 2>/dev/null || echo 2)
 SENTINEL_ARGS="--ctrl-warn-ms $CTRL_WARN_MS --ctrl-stop-ms $CTRL_STOP_MS --ack-timeout-ms $ACK_MS --keepalive-ms $KEEPALIVE_MS"
 export TELEOP_WARN_MS TELEOP_HOLD_MS TELEOP_STOP_MS CTRL_WARN_MS CTRL_STOP_MS ACK_MS KEEPALIVE_MS RT NCPU
 
@@ -127,7 +131,7 @@ fi
 PIDS=
 start_proc() { # start_proc NAME ARGS...
     _n=$1; shift
-    "$BIN/$_n" "$@" >>"$RUN/$_n.log" 2>&1 &
+    "$BIN/$_n" ${1+"$@"} >>"$RUN/$_n.log" 2>&1 &
     PIDS="$PIDS $!"
 }
 alive() { # alive NAME: its pid file names a live process
@@ -180,13 +184,13 @@ mark() {
 inject() {
     [ "$SCN_RC" = 0 ] || return 0
     note "\$ faultinj $*"
-    "$BIN/faultinj" "$@" >/dev/null 2>>"$RUN/faultinj.log" || fail_scn "faultinj $* failed"
+    "$BIN/faultinj" ${1+"$@"} >/dev/null 2>>"$RUN/faultinj.log" || fail_scn "faultinj $* failed"
 }
 # expect "SEQ" WITHIN_MS [sentinelctl expect options]: assert the transitions
 expect() {
     [ "$SCN_RC" = 0 ] || return 0
     _seq=$1; _within=$(($2 * SRT_WAIT_SCALE)); shift 2
-    _out=$("$BIN/sentinelctl" expect "$_seq" --since "$CURSOR" --t0 "$T0" --within "$_within" "$@")
+    _out=$("$BIN/sentinelctl" expect "$_seq" --since "$CURSOR" --t0 "$T0" --within "$_within" ${1+"$@"})
     _rc=$?
     printf '%s\n' "$_out" | grep -v '^cursor ' | sed 's/^/ /'
     if [ $_rc = 0 ]; then
@@ -202,7 +206,7 @@ settle() {
     [ "$SCN_RC" = 0 ] || return 0
     _st=$1; _q=${2:-300}; [ $# -ge 2 ] && shift 2 || shift 1
     _out=$("$BIN/sentinelctl" expect "" --since "$CURSOR" --t0 "$T0" \
-        --quiet-for $((_q * SRT_WAIT_SCALE)) --final "$_st" "$@")
+        --quiet-for $((_q * SRT_WAIT_SCALE)) --final "$_st" ${1+"$@"})
     _rc=$?
     if [ $_rc = 0 ]; then
         CURSOR=$(printf '%s\n' "$_out" | sed -n 's/^cursor //p')
@@ -248,7 +252,7 @@ restart_armsim() {
 show_status() { # show_status KEY... : print lines of the status (cat /dev/sentinel)
     [ "$SCN_RC" = 0 ] || return 0
     _st=$("$BIN/sentinelctl" status 2>/dev/null)
-    for _k in "$@"; do
+    for _k in ${1+"$@"}; do
         printf '%s\n' "$_st" | grep "^$_k:" | sed 's/^/      /'
     done
 }

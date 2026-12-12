@@ -1,0 +1,17 @@
+== Summary: 10 passed, 1 failed, 0 retried (profile ci)
+   01-network-stall               PASS
+   02-slow-link                   PASS
+   03-lossy-link                  PASS
+   04-stall-during-approach       FAIL
+   05-controller-hang             PASS
+   06-wedged-controller           PASS
+   07-controller-crash            PASS
+   08-joint-velocity-runaway      PASS
+   09-nofly-breach                PASS
+   10-cpu-hog-storm               PASS
+   11-operator-estop              PASS
+   escalations: 3
+   arm_overruns: 13
+   arm_jitter_max_us: 2732.5
+   supervisor_loop_gap_max_ms: 0.0
+   reaction_latency_us: n=47 p50=1009.6 p99=9283.6 max=9283.6

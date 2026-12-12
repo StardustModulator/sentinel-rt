@@ -1,0 +1,7 @@
+$ ./bin/test_integration ./bin
+test_integration: profile ci (deadline slack 300 ms)
+  stall -> HOLD: detected 48.8 ms after injection (deadline 50 ms), timer late 785.1 us, command ack 1091.0 us
+  armsim killed -> SAFE_STOP detected after 150.3 ms (deadline 150 ms)
+  armsim wedged -> ESTOP (arm_no_ack) after 119.9 ms (bound keepalive 100 + ack 20 ms), worst status round trip meanwhile 1.33 ms
+  armsim SIGSTOPped -> ESTOP (arm_no_ack) after 22.9 ms (bound ctrl_warn 20 + ack 20 ms), worst status round trip meanwhile 1.61 ms
+test_integration: 6 tests, 57 checks, 0 failures

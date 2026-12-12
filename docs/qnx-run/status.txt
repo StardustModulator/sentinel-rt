@@ -1,0 +1,24 @@
+$ ./bin/sentinelctl status
+state: RUN
+cause: none
+demand: RUN (none)
+latched: RUN (none)
+manual_hold: no
+reset_grace: no
+brake_line: released
+uptime_s: 2.6
+teleop_age_ms: 1.87
+ctrl_age_ms: 1.08
+arm_mode: RUN (acknowledged RUN)
+arm_link: connected (pid 21585944)
+cmd: #26 RUN acked, last ack rtt 2071.9 us, ack timeout 10 ms, keepalive 100 ms
+escalations: 0
+q_rad: 0.248 0.598 -1.789
+tip_m: 0.388 0.098 0.218
+nofly_clearance_m: 0.1258
+arm_overruns: 1183
+arm_jitter_max_us: 7962.5
+supervisor_loop_gap_max_ms: 0.0
+events: 3
+last_event: #3 DEGRADED->RUN cause=none value=0 ack=ok latency_us=1986.8
+reaction_latency_us: n=3 p50=2044.2 p99=2228.7 max=2228.7

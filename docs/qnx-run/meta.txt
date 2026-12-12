@@ -1,0 +1,9 @@
+captured_utc=20261212T044208Z
+script=scripts/qnx-capture.sh
+uname_s=QNX
+uname_r=8.0.0
+uname_m=x86pc
+bench_n=500
+host_ip=10.0.2.2
+profile=ci
+vm=emulated QEMU, no KVM

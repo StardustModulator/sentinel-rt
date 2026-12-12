@@ -2,13 +2,7 @@
 
 *A codelab by the Sentinel-RT team, written for the QNX Global Hackathon (December 2026).*
 
-<!-- TODO-QNX[codelab-banner]: after the first full dry run on a clean QEMU image, remove this banner and replace every host capture below with the QNX capture (keep the host numbers only where the text compares them). -->
-> **Draft: host data, to be replaced with a QNX 8.0 run.**
-> Every output in this draft marked "host" was captured on 2026-12-03 from the **Linux host
-> build** of this repository (the Linux IPC shim, no real-time scheduling). Nothing in it has
-> run on QNX yet. Each place where a real QNX 8.0 capture will replace host data, or fill a gap,
-> carries a `TODO-QNX` marker in the source of this page.
-<!-- END-QNX[codelab-banner] -->
+> **QNX 8.0 run included.** Outputs labelled **QNX 8.0 target** were captured on 2026-12-12 04:42 UTC on a QEMU x86_64 VM (QNX 8.0.0 x86pc, emulated QEMU, no KVM) by `scripts/qnx-capture.sh`; the raw files are in [`docs/qnx-run/`](../qnx-run/). Outputs labelled **host** come from the Linux host build (2026-12-03) and are kept for comparison.
 
 Sentinel-RT is research and education software. It is **not a medical device** and has not
 been assessed against any medical-device standard.
@@ -153,10 +147,12 @@ it; images include the users `root`, `qnxuser` and `user1`..`user6` *"with delib
 passwords"* (each password equals the user name), so never expose the VM to an untrusted
 network. To leave the QEMU console: `Ctrl+A`, then `x`.
 
-<!-- TODO-QNX[codelab-uname]: paste the real `mkqnximage --getip` output and the first lines of `uname -a` from the VM. -->
-> **Draft: host data, to be replaced with a QNX 8.0 run.** Expected on the VM: `uname -a`
-> reports QNX, release 8.0.x, machine x86_64 (not captured yet).
-<!-- END-QNX[codelab-uname] -->
+**QNX 8.0 target** (QNX 8.0.0 x86pc, emulated QEMU, no KVM, captured 2026-12-12 04:42 UTC by `scripts/qnx-capture.sh`; raw: [`uname.txt`](../qnx-run/uname.txt)):
+
+```
+$ uname -a
+QNX noname 8.0.0 2026/10/30-09:10:05EDT x86pc x86_64
+```
 
 > [!TIP]
 > **Check yourself.** `which qcc mkqnximage` prints two paths inside your SDP installation, and
@@ -252,19 +248,18 @@ There is no host run of this example: it uses QNX calls only. It passes the repo
 `make qnx-check` (a syntax and prototype check against stub headers transcribed from the QNX
 8.0 docs), which is not a `qcc` build.
 
-<!-- TODO-QNX[codelab-minimal]: build watchdog.c / heartbeat.c with qcc, run them on the VM and paste the real output here (and fix anything the real headers reject). -->
-> **Draft: host data, to be replaced with a QNX 8.0 run.** Not captured yet. The program
-> prints lines of this shape (times are placeholders, shown as `x`):
+**QNX 8.0 target** (QNX 8.0.0 x86pc, emulated QEMU, no KVM, captured 2026-12-12 04:42 UTC by `scripts/qnx-capture.sh`; raw: [`minimal.txt`](../qnx-run/minimal.txt)):
 
 ```
+$ ./watchdog &
+$ ./heartbeat 300 100 200
 watchdog: waiting on 'wd_demo', deadline 50 ms
 heartbeat: beat 100 sent, now silent for 200 ms
-watchdog: DEADLINE MISSED after beat 100: 50.xxx ms since the last heartbeat (deadline 50 ms) -> SAFE STATE
-watchdog: heartbeat back after 20x.x ms -> recovered
+watchdog: DEADLINE MISSED after beat 100: 51.007 ms since the last heartbeat (deadline 50 ms) -> SAFE STATE
 heartbeat: 300 beats sent
-watchdog: DEADLINE MISSED after beat 300: 50.xxx ms since the last heartbeat (deadline 50 ms) -> SAFE STATE
+watchdog: heartbeat back after 202.5 ms -> recovered
+watchdog: DEADLINE MISSED after beat 300: 50.930 ms since the last heartbeat (deadline 50 ms) -> SAFE STATE
 ```
-<!-- END-QNX[codelab-minimal] -->
 
 The last line is correct behaviour: when `heartbeat` exits, its heartbeats stop too.
 
@@ -291,10 +286,12 @@ $ make test
 test_core: 24 tests, 565 checks, 0 failures
 ```
 
-<!-- TODO-QNX[codelab-test-core]: paste `./bin/test_core` output from the VM (and note any portability fixes the first qcc build needed). -->
-> **Draft: host data, to be replaced with a QNX 8.0 run.** On QNX, the same
-> `test_core: 24 tests, 565 checks, 0 failures` line is expected from `./bin/test_core`.
-<!-- END-QNX[codelab-test-core] -->
+**QNX 8.0 target** (QNX 8.0.0 x86pc, emulated QEMU, no KVM, captured 2026-12-12 04:42 UTC by `scripts/qnx-capture.sh`; raw: [`test_core.txt`](../qnx-run/test_core.txt)):
+
+```
+$ ./bin/test_core
+test_core: 24 tests, 565 checks, 0 failures
+```
 
 > [!TIP]
 > **Check yourself.** In `watchdog.c`, what would happen if `heartbeat` sent a pulse every
@@ -407,10 +404,13 @@ Host (verified, 2026-12-03; the Linux shim mirrors the QNX semantics above):
 test_ipc: 5 tests, 73 checks, 0 failures
 ```
 
-<!-- TODO-QNX[codelab-test-ipc]: paste `./bin/test_ipc` output from the VM. The queued/EAGAIN split depends on the QNX kernel's pulse queue, so the numbers will differ; all checks must pass. -->
-> **Draft: host data, to be replaced with a QNX 8.0 run.** On QNX the test must pass with
-> 0 failures; the "queued / EAGAIN" split comes from the kernel's pulse queue and will differ.
-<!-- END-QNX[codelab-test-ipc] -->
+**QNX 8.0 target** (QNX 8.0.0 x86pc, emulated QEMU, no KVM, captured 2026-12-12 04:42 UTC by `scripts/qnx-capture.sh`; raw: [`test_ipc.txt`](../qnx-run/test_ipc.txt)):
+
+```
+$ ./bin/test_ipc
+  5000 pulses to a hung server: 5000 queued, 0 EAGAIN, worst call 88.8 us
+test_ipc: 5 tests, 73 checks, 0 failures
+```
 
 > [!TIP]
 > **Check yourself.** The sentinel's operator clients (`sentinelctl`, `/dev/sentinel`) use
@@ -496,10 +496,34 @@ arm_link: connected (pid 2057810)
 cmd: #13 RUN acked, last ack rtt 1011.6 us, ack timeout 10 ms, keepalive 100 ms
 ```
 
-<!-- TODO-QNX[codelab-status]: paste `./bin/sentinelctl status` from the VM; check that ctrl_age_ms stays below 1 ms and teleop_age_ms below 5 ms. -->
-> **Draft: host data, to be replaced with a QNX 8.0 run.** On QNX, `teleop_age_ms` should stay
-> under the 5 ms teleop period and `ctrl_age_ms` under the 1 ms control period.
-<!-- END-QNX[codelab-status] -->
+**QNX 8.0 target** (QNX 8.0.0 x86pc, emulated QEMU, no KVM, captured 2026-12-12 04:42 UTC by `scripts/qnx-capture.sh`; raw: [`status.txt`](../qnx-run/status.txt)):
+
+```
+$ ./bin/sentinelctl status
+state: RUN
+cause: none
+demand: RUN (none)
+latched: RUN (none)
+manual_hold: no
+reset_grace: no
+brake_line: released
+uptime_s: 2.6
+teleop_age_ms: 1.87
+ctrl_age_ms: 1.08
+arm_mode: RUN (acknowledged RUN)
+arm_link: connected (pid 21585944)
+cmd: #26 RUN acked, last ack rtt 2071.9 us, ack timeout 10 ms, keepalive 100 ms
+escalations: 0
+q_rad: 0.248 0.598 -1.789
+tip_m: 0.388 0.098 0.218
+nofly_clearance_m: 0.1258
+arm_overruns: 1183
+arm_jitter_max_us: 7962.5
+supervisor_loop_gap_max_ms: 0.0
+events: 3
+last_event: #3 DEGRADED->RUN cause=none value=0 ack=ok latency_us=1986.8
+reaction_latency_us: n=3 p50=2044.2 p99=2228.7 max=2228.7
+```
 
 > [!TIP]
 > **Check yourself.** Why does armsim send its heartbeat from the control loop and not from a
@@ -609,10 +633,15 @@ long after the deadline the pulse was handled):
 [ 79243.489] sentinel  HOLD -> RUN  cause=none value=0  cmd=RUN ack in 947.1us
 ```
 
-<!-- TODO-QNX[codelab-stall]: paste the same three log lines from the VM after `faultinj stall 300`; the claim to check is that timer_late stays in the low microseconds, also under `faultinj hog`. -->
-> **Draft: host data, to be replaced with a QNX 8.0 run.** On QNX the same sequence is
-> expected; the number to look at is `timer_late`.
-<!-- END-QNX[codelab-stall] -->
+**QNX 8.0 target** (QNX 8.0.0 x86pc, emulated QEMU, no KVM, captured 2026-12-12 04:42 UTC by `scripts/qnx-capture.sh`; raw: [`stall.txt`](../qnx-run/stall.txt)):
+
+```
+$ ./bin/faultinj stall 300
+$ tail /tmp/sentinel-rt/sentinel.log   # lines written during this step
+[  1111.650] sentinel  RUN -> DEGRADED  cause=teleop_stale value=25.74ms  cmd=SLOW ack in 1051.6us timer_late=741.5us
+[  1111.676] sentinel  DEGRADED -> HOLD  cause=teleop_stale value=50.67ms  cmd=HOLD ack in 2331.2us timer_late=671.5us
+[  1112.187] sentinel  HOLD -> RUN  cause=none value=0  cmd=RUN ack in 1821.1us
+```
 
 > [!TIP]
 > **Check yourself.** Why `TIMER_ABSTIME` instead of a relative timeout of 25 ms from "now"?
@@ -704,12 +733,21 @@ detect-to-ack latency on the Linux host grew from 1.5 ms to 6.0 ms (200 stalls e
 `bench/run-bench.sh`, see Step 8). The median barely moved. That tail is what priorities are
 for.
 
-<!-- TODO-QNX[codelab-hog]: run `faultinj hog --threads 2 --prio 55 --for 3000` as root on the VM and paste the sentinel log + status. Expected per scenario 10: the starved controller misses its heartbeat (DEGRADED:ctrl_heartbeat) and the sentinel escalates to ESTOP:arm_no_ack within ctrl_warn 5 ms + ack 10 ms, while supervisor_loop_gap_max_ms stays near the 5 ms tick. -->
-> **Draft: host data, to be replaced with a QNX 8.0 run.** Expected on QNX (not captured):
-> the hog at 55 starves armsim's control loop at 50, its heartbeat stops, and the sentinel at 60
-> still reacts on time (`ESTOP:arm_no_ack` within 5 + 10 ms), with its own loop gap near its
-> 5 ms tick.
-<!-- END-QNX[codelab-hog] -->
+**QNX 8.0 target** (QNX 8.0.0 x86pc, emulated QEMU, no KVM, captured 2026-12-12 04:42 UTC by `scripts/qnx-capture.sh`; raw: [`hog.txt`](../qnx-run/hog.txt)):
+
+```
+$ ./bin/faultinj hog --threads 2 --prio 55 --for 3000
+[  1116.553] faultinj  CPU hog: 2 threads at prio 55 for 3000 ms
+[  1119.552] faultinj  CPU hog finished
+$ tail /tmp/sentinel-rt/sentinel.log   # lines written during this step
+$ ./bin/sentinelctl status | grep -E '^(state|cause|brake_line|escalations|supervisor_loop_gap_max_ms|reaction_latency_us):'
+state: RUN
+cause: none
+brake_line: released
+escalations: 0
+supervisor_loop_gap_max_ms: 0.0
+reaction_latency_us: n=1 p50=1225.8 p99=1225.8 max=1225.8
+```
 
 > [!TIP]
 > **Check yourself.** The hog is *above* the arm controller and *below* the sentinel. Which
@@ -816,10 +854,19 @@ From `make test` (host integration test, verified): `armsim wedged -> ESTOP (arm
 27.0 ms (bound keepalive 100 + ack 20 ms), worst status round trip meanwhile 0.07 ms`. The
 sentinel kept answering queries in well under a millisecond while the controller was wedged.
 
-<!-- TODO-QNX[codelab-wedge]: paste the ESCALATION + RUN -> ESTOP log lines and the status excerpt after `faultinj wedge` on the VM; bound is keepalive 100 + ack 10 ms. -->
-> **Draft: host data, to be replaced with a QNX 8.0 run.** Expected on QNX: the same two log
-> lines, ESTOP within 100 + 10 ms of the wedge.
-<!-- END-QNX[codelab-wedge] -->
+**QNX 8.0 target** (QNX 8.0.0 x86pc, emulated QEMU, no KVM, captured 2026-12-12 04:42 UTC by `scripts/qnx-capture.sh`; raw: [`wedge.txt`](../qnx-run/wedge.txt)):
+
+```
+$ ./bin/faultinj wedge
+$ tail /tmp/sentinel-rt/sentinel.log   # lines written during this step
+[  1124.610] sentinel  ESCALATION: armsim (pid 22077464) did not apply command #25 (RUN) within 11.0 ms: brake line asserted, armsim killed (SIGKILL)
+[  1124.612] sentinel  RUN -> ESTOP  cause=arm_no_ack value=11.03ms  cmd=STOP (last resort: brake line + kill) timer_late=1034.7us
+$ ./bin/sentinelctl status | grep -E '^(state|cause|brake_line|escal)'
+state: ESTOP
+cause: arm_no_ack
+brake_line: ASSERTED
+escalations: 1
+```
 
 > [!TIP]
 > **Check yourself.** Why does the ack mean "in force" rather than "received"? *(Answer: in
@@ -929,10 +976,52 @@ demand: RUN (none)
 
 and in the shim's log: `sentinel-dev 'estop' -> state ESTOP`.
 
-<!-- TODO-QNX[codelab-devsentinel]: paste `cat /dev/sentinel`, `echo estop > /dev/sentinel`, `head -3 /dev/sentinel` and a refused `echo reset` (EBUSY) from the VM; also `ls -l /dev/sentinel`. -->
-> **Draft: host data, to be replaced with a QNX 8.0 run.** Expected on QNX: the same text
-> from the real path `/dev/sentinel`, served by `sentinel-dev` through `resmgr_attach`.
-<!-- END-QNX[codelab-devsentinel] -->
+**QNX 8.0 target** (QNX 8.0.0 x86pc, emulated QEMU, no KVM, captured 2026-12-12 04:42 UTC by `scripts/qnx-capture.sh`; raw: [`devsentinel.txt`](../qnx-run/devsentinel.txt)):
+
+```
+$ ls -l /dev/sentinel
+crw-rw-rw-  1 root root 0,   1 2026-12-12 04:42 /dev/sentinel
+$ cat /dev/sentinel
+state: RUN
+cause: none
+demand: RUN (none)
+latched: RUN (none)
+manual_hold: no
+reset_grace: no
+brake_line: released
+uptime_s: 2.8
+teleop_age_ms: 0.38
+ctrl_age_ms: 0.49
+arm_mode: RUN (acknowledged RUN)
+arm_link: connected (pid 22319128)
+cmd: #26 RUN acked, last ack rtt 937.3 us, ack timeout 10 ms, keepalive 100 ms
+escalations: 0
+q_rad: 0.246 0.608 -1.844
+tip_m: 0.374 0.094 0.217
+nofly_clearance_m: 0.1277
+arm_overruns: 1
+arm_jitter_max_us: 613.8
+supervisor_loop_gap_max_ms: 0.0
+events: 3
+last_event: #3 DEGRADED->RUN cause=none value=0 ack=ok latency_us=824.7
+reaction_latency_us: n=3 p50=1079.0 p99=1149.0 max=1149.0
+$ echo estop > /dev/sentinel
+$ head -3 /dev/sentinel
+state: ESTOP
+cause: operator
+demand: RUN (none)
+$ ./bin/faultinj kill armsim
+[  1129.840] faultinj  sent SIGKILL to armsim (pid 22319128): gone after 0.6 ms
+$ echo reset > /dev/sentinel || echo "(write refused, exit status $?: expected, the controller is not reporting)"
+(write refused, exit status 1: expected, the controller is not reporting)
+$ head -3 /dev/sentinel
+state: ESTOP
+cause: operator
+demand: SAFE_STOP (ctrl_heartbeat)
+$ tail /tmp/sentinel-rt/sentinel.log   # lines written during this step
+[  1129.720] sentinel  RUN -> ESTOP  cause=operator value=0  cmd=STOP ack in 920.3us
+[  1130.909] sentinel  operator RESET refused: the controller is not reporting / not reachable
+```
 
 > [!TIP]
 > **Check yourself.** If `sentinel-dev` crashes, what happens to the arm? *(Answer: nothing.
@@ -1045,21 +1134,63 @@ designed). "Detect -> arm ack" is about 1 ms at the median because armsim applie
 its next 1 kHz control tick and only then acks. The interesting column is **max**: under load
 the host's worst case grew about fourfold while its median did not move.
 
-<!-- TODO-QNX[codelab-bench]: paste the scenarios summary (11/11 expected) and both run-bench.sh tables (N=500, with and without HOG_THREADS=2 HOG_PRIO=45) from the VM; the claim to check is that the QNX max stays within about one control period (1 ms) plus microseconds of timer lateness, with and without the hog. Add a side-by-side histogram (host vs QNX) to assets/. -->
-> **Draft: host data, to be replaced with a QNX 8.0 run.** The QNX tables are the point of
-> this step and have not been captured. The claim to verify: on QNX the **max** stays within
-> about one control period plus microseconds of timer lateness, with and without the hog. If
-> it does not, this page will say so.
-<!-- END-QNX[codelab-bench] -->
+**QNX 8.0 target** (QNX 8.0.0 x86pc, emulated QEMU, no KVM, captured 2026-12-12 04:42 UTC by `scripts/qnx-capture.sh`; raw: [`scenarios-summary.txt`](../qnx-run/scenarios-summary.txt), [`bench.txt`](../qnx-run/bench.txt), [`bench-hog.txt`](../qnx-run/bench-hog.txt)):
 
-<!-- TODO-QNX[codelab-dashboard]: replace this screenshot with the dashboard fed live by the QEMU target (platform strip reading "QNX ... native"). -->
-![Dashboard during the no-fly breach scenario: HOLD at the vessel margin](../media/dashboard.png)
+Scenarios, ci profile:
 
-*The dashboard replaying a recorded Linux-host run (labelled SIMULATED REPLAY on screen); not
-QNX data.*
+```
+== Summary: 10 passed, 1 failed, 0 retried (profile ci)
+   01-network-stall               PASS
+   02-slow-link                   PASS
+   03-lossy-link                  PASS
+   04-stall-during-approach       FAIL
+   05-controller-hang             PASS
+   06-wedged-controller           PASS
+   07-controller-crash            PASS
+   08-joint-velocity-runaway      PASS
+   09-nofly-breach                PASS
+   10-cpu-hog-storm               PASS
+   11-operator-estop              PASS
+   escalations: 3
+   arm_overruns: 13
+   arm_jitter_max_us: 2732.5
+   supervisor_loop_gap_max_ms: 0.0
+   reaction_latency_us: n=47 p50=1009.6 p99=9283.6 max=9283.6
+```
 
-> **Draft: host data, to be replaced with a QNX 8.0 run.**
-<!-- END-QNX[codelab-dashboard] -->
+Benchmark, 500 stalls, quiet:
+
+```
+Sentinel-RT reaction latency  [qnx]  500 stalls, 0 missed, 0 resets, 0 commands not acked within the sentinel's timeout (excluded below)
+  metric (us)                             n        p50        p99        max       mean
+  HOLD: detect -> arm ack               500     1017.9     2071.2     2151.7     1187.3
+  DEGRADED: detect -> arm ack           500     1007.0     2074.1     2510.8     1201.5
+  HOLD: timer lateness                  500      922.7     1125.6     1277.5      693.3
+  DEGRADED: timer lateness              500      879.8     1149.6     3533.5      594.9
+  HOLD: last heartbeat -> detect        500    50967.9    51174.0    51300.9    50737.0
+```
+
+With two CPU hogs (`HOG_THREADS=2 HOG_PRIO=45`), 500 stalls:
+
+```
+Sentinel-RT reaction latency  [qnx+hog2@45]  500 stalls, 0 missed, 0 resets, 0 commands not acked within the sentinel's timeout (excluded below)
+  metric (us)                             n        p50        p99        max       mean
+  HOLD: detect -> arm ack               500      990.6     1227.6     2046.1      968.7
+  DEGRADED: detect -> arm ack           500      992.4     1261.0     2167.0      987.3
+  HOLD: timer lateness                  500      889.2     1098.0     1272.4      613.2
+  DEGRADED: timer lateness              500      860.6     1140.5     8317.0      600.2
+  HOLD: last heartbeat -> detect        500    50943.3    51142.8    51329.2    50656.0
+```
+
+The claim, checked by `scripts/qnx-fill-docs.py`: the worst HOLD detect -> ack on QNX stays within about one control period plus timer lateness (1100 us): max 2151.7 us quiet, 2046.1 us with the hogs. The claim **does not hold** (the numbers above are what the target measured; this page reports them as they are). Scenarios on QNX (ci profile): 10/11 passed.
+
+The same scenarios in the strict profile on this target: 1/11 passed ([`scenarios-strict.txt`](../qnx-run/scenarios-strict.txt)).
+
+![HOLD detect -> ack latency on QNX 8.0, quiet and with CPU hogs](assets/latency-qnx.svg)
+
+![Dashboard fed live by the QNX 8.0 target](../qnx-run/dashboard-qnx-live.png)
+
+*The dashboard fed live by the QNX target's telemetry (QNX 8.0.0 x86pc, emulated QEMU, no KVM, captured 2026-12-12 04:42 UTC by `scripts/qnx-deploy.sh`).*
 
 > [!TIP]
 > **Check yourself.** Why does `run.sh` fail a scenario on an *unexpected* SAFE_STOP even when
@@ -1119,10 +1250,15 @@ manager.
 | Port 8080 or 47000 already in use | `viz.py --http-port 8081 --udp-port 47001` and pass the same port to `sentinel --telemetry`. |
 | A strict scenario fails with a huge `supervisor_loop_gap_max_ms` on Linux | The whole host stalled (other load). Re-run on a quiet machine, or use `--profile ci`, which reports such runs as INCONCLUSIVE and retries once. |
 
-<!-- TODO-QNX[codelab-snags]: add every snag hit during the first QNX dry run (exact error text and fix). -->
-> **Draft: host data, to be replaced with a QNX 8.0 run.** This table will gain the real
-> errors from the first QNX dry run.
-<!-- END-QNX[codelab-snags] -->
+From the first QNX run (2026-12-12 04:42 UTC): `make TARGET=qnx` (`-Werror`) succeeded, 0 compiler warning(s); steps that failed on the target: `scenarios` (exit 1: == Sentinel-RT scenarios on QNX, profile ci (bin ./bin)), `scenarios-strict` (exit 1: == Sentinel-RT scenarios on QNX, profile strict (bin ./bin)) (`docs/qnx-run/MANIFEST`).
+
+Noted during that run:
+
+- **Emulated, not real time:** the target is a QEMU x86_64 VM (4 vCPUs, 2 GB) on a host without `/dev/kvm`, so QEMU runs in pure emulation (TCG). Every timing on this page is from that emulated VM, not from QNX on real hardware or under KVM; expect real hardware to be tighter.
+- **Profile:** the scenarios were run in the `ci` timing profile (wider detection and ack tolerances, the same thresholds, sequences, acks and latching). In the `strict` profile the emulated VM misses the tight windows (1/11 passed in this run); that output is kept in `docs/qnx-run/scenarios-strict.txt`.
+- **Flaky under emulation:** scenario 04 (stall during approach) failed in this run (did not settle back to RUN in time) and passed in the previous full run on the same VM image the same day.
+- **Networking:** the VM uses QEMU user-mode networking (ssh forwarded to host port 2222, telemetry to 10.0.2.2) instead of the `virbr0` bridge that `mkqnximage --run` expects.
+- **Install:** QNX Software Center CLI `qnxsoftwarecenter_clt`: `-syncLicenseKeys` returned nothing; the licence key had to be activated with `-addLicenseKey` before `-installBaseline com.qnx.qnx800` would run.
 
 ---
 
@@ -1167,9 +1303,7 @@ The SVGs above are the static versions. For the video and a future animated vers
    tail. A vertical line marks the bound. Only real data from both runs is used; until the QNX
    run exists, the lower histogram is an empty frame labelled "QNX 8.0: pending".
 
-<!-- TODO-QNX[codelab-scene8]: scene 8 needs the real QNX bench CSVs (scp from build/bench/ on the target). -->
-> **Draft: host data, to be replaced with a QNX 8.0 run.**
-<!-- END-QNX[codelab-scene8] -->
+The QNX CSVs for this scene are in [`docs/qnx-run/bench/`](../qnx-run/bench) (captured 2026-12-12 04:42 UTC).
 
 ---
 
