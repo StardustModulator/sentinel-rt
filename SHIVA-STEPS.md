@@ -11,7 +11,7 @@ no accounts, accept no licences, publish and submit nothing.
 > capture ran on the VM and `qnx-fill-docs.py` filled 24 of 25 markers (raw files in `docs/qnx-run/`).
 > **Every QNX timing is from an emulated QEMU VM with no KVM** and the docs say so next to each
 > number; scenarios used the `ci` profile (strict output kept too). Still yours: f (optional
-> live re-record, the one open marker `script-live`), g, h, i, j.
+> live re-record, **done 2026-12-12 by Sylvie, see step f**), g, h, i, j.
 
 **Hard deadline:** Devpost closes **Wed Dec 16, 12:30 AM IST** (Dec 15, 2:00 PM EST).
 **Our deadline:** submitted by **Tue Dec 15, 6:00 PM IST**.
@@ -152,18 +152,18 @@ draws `docs/codelab/assets/latency-qnx.svg`, and fills `[N]` / `[max]` in the vi
 `voiceover.srt`. It refuses a capture that did not run on QNX. **Read the diff**: if a number
 is bad (a failed scenario, a max over the claim), the text says so; do not edit it away.
 
-Afterwards `--check` should list exactly one open marker, `script-live` (re-recording the live
-video shots, step f): it needs you at the screen, not a script.
+Afterwards `--check` listed one open marker, `script-live` (re-recording the live video shots, step f);
+step f is now done, so `--check` reports 0 open markers.
 
-## f. Re-record the live shots on QNX (by Sun Dec 13, 9:00 PM IST)
+## f. Re-record the live shots on QNX: DONE (Sat Dec 12, 2026 IST, by Sylvie)
 
-The silent cut `docs/media/video/sentinel-rt-demo-silent.mp4` uses the Linux-host replay for
-shots 4–9, labelled on screen. The rules ask for footage of the project running on QNX, so
-replace those shots with QNX footage. See `docs/media/video/README.md` for the two ways:
-record the screen live per `docs/video/SCRIPT.md` (shots 4–9) and drop the clips in, or rebuild
-the dashboard shots from the QNX telemetry recording that step d made
-(`build/qnx-capture/latest/telemetry.jsonl.gz`) with `scripts/make-video.sh`. Then delete the
-`script-live` marker block in `docs/video/SCRIPT.md`.
+Shots 4 to 9 of `docs/media/video/sentinel-rt-demo-silent.mp4` are now QNX 8.0 footage, from one live run on the
+emulated VM (QEMU, **no KVM**, labelled on every frame). The terminal text is the real output; the dashboard
+replays the telemetry recorded from that run, and its flag says "REPLAY OF A RECORDED QNX RUN" (not live). The
+platform strip reads "QNX 8.0.0 · emulated QEMU, no KVM". The recording is in
+`docs/media/video/qnx-live/`; rebuild with `scripts/make-video-qnx.sh`. The shot 4 voiceover line was changed to
+match ("replays telemetry recorded from the target during a live run"). The `script-live` marker is gone.
+Nothing is left for you here except recording the voiceover (step g).
 
 ## g. Voiceover (by Mon Dec 14, 1:00 PM IST)
 

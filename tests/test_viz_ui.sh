@@ -82,6 +82,12 @@ has "scenario caption from telemetry" 'id="narr-cap"[^>]*>UI test caption<'
 has "fault marker" 'id="nf-what"[^>]*>stall 300<'
 has "bound verdict" 'strict bound|no reactions yet'
 
+# 1b) the same recording, with the operator's label for how the target is hosted
+sed 's/"timers": 4/"timers": 4, "virt": "emulated QEMU, no KVM"/' "$TMP/qnx.jsonl" >"$TMP/qnx-virt.jsonl"
+dom "$TMP/qnx-virt.jsonl" 10 "kiosk=1"
+has "emulated label from telemetry" 'id="ev-plat"[^>]*>QNX 8\.0\.0 · emulated QEMU, no KVM<'
+hasnt "no 'native' once the label says how it is hosted" 'id="ev-plat"[^>]*>[^<]*native'
+
 # 2) the shipped host recording
 dom host/viz/samples/host-scenarios-strict.jsonl.gz 35.3 ""
 has "replay mode on <html>" '<html[^>]*data-mode="replay"'

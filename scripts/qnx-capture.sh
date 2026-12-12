@@ -31,6 +31,7 @@ HOST_IP=${SRT_HOST_IP:-10.0.2.2}
 BENCH_N=${BENCH_N:-500}
 PROFILE=${SRT_PROFILE:-strict}
 VM_LABEL=${SRT_VM_LABEL:-}
+export SRT_VM_LABEL=$VM_LABEL   # the sentinel reports it in its telemetry platform ("virt")
 RUN_DIR=${SENTINEL_RUN_DIR:-/tmp/sentinel-rt}
 LOG=$RUN_DIR/sentinel.log
 export SENTINEL_RUN_DIR=$RUN_DIR

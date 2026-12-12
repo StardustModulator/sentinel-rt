@@ -1,0 +1,14 @@
+$ echo reset > /dev/sentinel
+$ head -2 /dev/sentinel
+state: RUN
+cause: none
+$ slay armsim
+$ head -3 /dev/sentinel
+state: SAFE_STOP
+cause: ctrl_heartbeat
+demand: SAFE_STOP (ctrl_heartbeat)
+# (armsim restarted: the stop stays latched)
+$ head -3 /dev/sentinel
+state: SAFE_STOP
+cause: ctrl_heartbeat
+demand: RUN (none)

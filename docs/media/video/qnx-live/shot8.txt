@@ -1,0 +1,6 @@
+$ faultinj hog --threads 4 --prio 55 --for 1500
+[  2719.619] faultinj  CPU hog: 4 threads at prio 55 for 1500 ms
+[  2719.622] faultinj  CPU hog finished
+$ sentinelctl status | grep -E '^(state|supervisor_loop_gap_max_ms):'
+state: ESTOP
+supervisor_loop_gap_max_ms: 0.0

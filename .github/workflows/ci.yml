@@ -32,6 +32,6 @@ jobs:
         run: tests/test_qnx_fill.sh
       - name: Script syntax
         run: |
-          for f in scripts/demo-host.sh scripts/screenshots.sh scripts/qnx-deploy.sh scripts/make-video.sh scripts/video/capture-host-terminal.sh tests/test_viz_ui.sh qnx/deploy.sh; do bash -n "$f"; done
+          for f in scripts/demo-host.sh scripts/screenshots.sh scripts/qnx-deploy.sh scripts/make-video.sh scripts/make-video-qnx.sh scripts/video/capture-host-terminal.sh scripts/video/capture-qnx-live.sh tests/test_viz_ui.sh qnx/deploy.sh; do bash -n "$f"; done
           for f in bench/run-bench.sh qnx/run-target.sh scripts/qnx-capture.sh tests/test_qnx_fill.sh scenarios/run.sh scenarios/[0-9]*.sh; do sh -n "$f"; done
-          python3 -m py_compile scripts/qnx-fill-docs.py scripts/video/build_video.py scripts/video/cdp.py
+          python3 -m py_compile scripts/qnx-fill-docs.py scripts/video/build_video.py scripts/video/qnx_mode.py scripts/video/cdp.py

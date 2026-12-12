@@ -1,0 +1,5 @@
+$ echo estop > /dev/sentinel
+$ head -3 /dev/sentinel
+state: ESTOP
+cause: operator
+demand: RUN (none)

@@ -1,0 +1,10 @@
+RUN after 272 ms
+
+cat /dev/sentinel                  # status
+./bin/faultinj stall 300            # network stall  -> HOLD
+./bin/faultinj hog --threads 2 --prio 55 --for 3000   # starve the controller -> ESTOP (no ack)
+./bin/faultinj wedge                # hung controller IPC thread -> ESTOP within 110 ms
+slay armsim   (or ./bin/faultinj kill armsim)         # controller crash -> SAFE_STOP
+echo reset > /dev/sentinel         # operator reset
+echo estop > /dev/sentinel         # operator E-stop
+./run-target.sh stop
