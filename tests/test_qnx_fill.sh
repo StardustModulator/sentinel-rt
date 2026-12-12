@@ -18,9 +18,11 @@ check() { if eval "$2"; then ok "$1"; else bad "$1"; fi; }
 
 # ---- a copy of the docs --------------------------------------------------------
 mkdir -p "$T/root/docs/codelab/assets" "$T/root/docs/devpost" "$T/root/docs/video" "$T/root/docs/media/video"
-cp docs/codelab/CODELAB.md "$T/root/docs/codelab/"
-cp docs/devpost/SUBMISSION.md "$T/root/docs/devpost/"
-cp docs/video/SCRIPT.md "$T/root/docs/video/"
+# the pre-fill docs (the real ones are filled once a real QNX capture exists)
+F=tests/fixtures/qnx-fill-docs
+cp "$F/CODELAB.md" "$T/root/docs/codelab/"
+cp "$F/SUBMISSION.md" "$T/root/docs/devpost/"
+cp "$F/SCRIPT.md" "$T/root/docs/video/"
 printf '1\n00:00:01,000 --> 00:00:04,000\nOver [N] stalls, worst [max] us.\n' >"$T/root/docs/media/video/voiceover.srt"
 before=$($FILL --check --root "$T/root" | tail -1 | cut -d' ' -f1)
 
@@ -75,7 +77,7 @@ cp -r "$C" "$T/linuxcap"; sed -i 's/uname_s=QNX/uname_s=Linux/' "$T/linuxcap/met
 check "refuses a non-QNX capture" "! $FILL '$T/linuxcap' --root '$T/root' >/dev/null 2>&1"
 check "refuses to fill the real docs from a fixture" "! $FILL '$C' --dry-run >/dev/null 2>&1"
 check "--check lists open markers (exit 1)" "! $FILL --check --root '$T/root' >/dev/null"
-check "real docs have open markers with ids" "[ \"$before\" -gt 10 ]"
+check "pre-fill docs have open markers with ids" "[ \"$before\" -gt 10 ]"
 
 $FILL "$C" --root "$T/root" >"$T/out.txt"
 cat "$T/out.txt" | sed 's/^/       /'

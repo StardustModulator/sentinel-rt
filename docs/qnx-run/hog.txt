@@ -1,0 +1,11 @@
+$ ./bin/faultinj hog --threads 2 --prio 55 --for 3000
+[  1116.553] faultinj  CPU hog: 2 threads at prio 55 for 3000 ms
+[  1119.552] faultinj  CPU hog finished
+$ tail /tmp/sentinel-rt/sentinel.log   # lines written during this step
+$ ./bin/sentinelctl status | grep -E '^(state|cause|brake_line|escalations|supervisor_loop_gap_max_ms|reaction_latency_us):'
+state: RUN
+cause: none
+brake_line: released
+escalations: 0
+supervisor_loop_gap_max_ms: 0.0
+reaction_latency_us: n=1 p50=1225.8 p99=1225.8 max=1225.8

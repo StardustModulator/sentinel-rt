@@ -1,0 +1,38 @@
+$ rm -rf build/qnx && make TARGET=qnx
+qcc -Vgcc_ntox86_64 -D_QNX_SOURCE -Isrc/common -Isrc/sentinel -Isrc/armsim -Isrc/teleop -O2 -g -std=c11 -Wall -Wextra -Werror  -c -o build/qnx/obj/src/sentinel/sentinel_main.o src/sentinel/sentinel_main.c
+qcc -Vgcc_ntox86_64 -D_QNX_SOURCE -Isrc/common -Isrc/sentinel -Isrc/armsim -Isrc/teleop -O2 -g -std=c11 -Wall -Wextra -Werror  -c -o build/qnx/obj/src/sentinel/telemetry.o src/sentinel/telemetry.c
+qcc -Vgcc_ntox86_64 -D_QNX_SOURCE -Isrc/common -Isrc/sentinel -Isrc/armsim -Isrc/teleop -O2 -g -std=c11 -Wall -Wextra -Werror  -c -o build/qnx/obj/src/common/srt_util.o src/common/srt_util.c
+qcc -Vgcc_ntox86_64 -D_QNX_SOURCE -Isrc/common -Isrc/sentinel -Isrc/armsim -Isrc/teleop -O2 -g -std=c11 -Wall -Wextra -Werror  -c -o build/qnx/obj/src/common/arm_model.o src/common/arm_model.c
+qcc -Vgcc_ntox86_64 -D_QNX_SOURCE -Isrc/common -Isrc/sentinel -Isrc/armsim -Isrc/teleop -O2 -g -std=c11 -Wall -Wextra -Werror  -c -o build/qnx/obj/src/common/sipc_qnx.o src/common/sipc_qnx.c
+qcc -Vgcc_ntox86_64 -D_QNX_SOURCE -Isrc/common -Isrc/sentinel -Isrc/armsim -Isrc/teleop -O2 -g -std=c11 -Wall -Wextra -Werror  -c -o build/qnx/obj/src/sentinel/sentinel_core.o src/sentinel/sentinel_core.c
+qcc -Vgcc_ntox86_64 -D_QNX_SOURCE -Isrc/common -Isrc/sentinel -Isrc/armsim -Isrc/teleop -O2 -g -std=c11 -Wall -Wextra -Werror  -c -o build/qnx/obj/src/sentinel/ctl_client.o src/sentinel/ctl_client.c
+  LINK build/qnx/bin/sentinel
+qcc -Vgcc_ntox86_64 -D_QNX_SOURCE -Isrc/common -Isrc/sentinel -Isrc/armsim -Isrc/teleop -O2 -g -std=c11 -Wall -Wextra -Werror  -c -o build/qnx/obj/src/sentinel/sentinelctl.o src/sentinel/sentinelctl.c
+  LINK build/qnx/bin/sentinelctl
+qcc -Vgcc_ntox86_64 -D_QNX_SOURCE -Isrc/common -Isrc/sentinel -Isrc/armsim -Isrc/teleop -O2 -g -std=c11 -Wall -Wextra -Werror  -c -o build/qnx/obj/src/armsim/armsim.o src/armsim/armsim.c
+qcc -Vgcc_ntox86_64 -D_QNX_SOURCE -Isrc/common -Isrc/sentinel -Isrc/armsim -Isrc/teleop -O2 -g -std=c11 -Wall -Wextra -Werror  -c -o build/qnx/obj/src/armsim/arm_dyn.o src/armsim/arm_dyn.c
+  LINK build/qnx/bin/armsim
+qcc -Vgcc_ntox86_64 -D_QNX_SOURCE -Isrc/common -Isrc/sentinel -Isrc/armsim -Isrc/teleop -O2 -g -std=c11 -Wall -Wextra -Werror  -c -o build/qnx/obj/src/teleop/teleop.o src/teleop/teleop.c
+qcc -Vgcc_ntox86_64 -D_QNX_SOURCE -Isrc/common -Isrc/sentinel -Isrc/armsim -Isrc/teleop -O2 -g -std=c11 -Wall -Wextra -Werror  -c -o build/qnx/obj/src/teleop/trajectory.o src/teleop/trajectory.c
+  LINK build/qnx/bin/teleop
+qcc -Vgcc_ntox86_64 -D_QNX_SOURCE -Isrc/common -Isrc/sentinel -Isrc/armsim -Isrc/teleop -O2 -g -std=c11 -Wall -Wextra -Werror  -c -o build/qnx/obj/src/faultinj/faultinj.o src/faultinj/faultinj.c
+  LINK build/qnx/bin/faultinj
+qcc -Vgcc_ntox86_64 -D_QNX_SOURCE -Isrc/common -Isrc/sentinel -Isrc/armsim -Isrc/teleop -O2 -g -std=c11 -Wall -Wextra -Werror  -c -o build/qnx/obj/src/resmgr/resmgr_qnx.o src/resmgr/resmgr_qnx.c
+  LINK build/qnx/bin/sentinel-dev
+qcc -Vgcc_ntox86_64 -D_QNX_SOURCE -Isrc/common -Isrc/sentinel -Isrc/armsim -Isrc/teleop -O2 -g -std=c11 -Wall -Wextra -Werror  -c -o build/qnx/obj/bench/latbench.o bench/latbench.c
+  LINK build/qnx/bin/latbench
+qcc -Vgcc_ntox86_64 -D_QNX_SOURCE -Isrc/common -Isrc/sentinel -Isrc/armsim -Isrc/teleop -O2 -g -std=c11 -Wall -Wextra -Werror  -c -o build/qnx/obj/tests/test_core.o tests/test_core.c
+  LINK build/qnx/bin/test_core
+qcc -Vgcc_ntox86_64 -D_QNX_SOURCE -Isrc/common -Isrc/sentinel -Isrc/armsim -Isrc/teleop -O2 -g -std=c11 -Wall -Wextra -Werror  -c -o build/qnx/obj/tests/test_ipc.o tests/test_ipc.c
+  LINK build/qnx/bin/test_ipc
+qcc -Vgcc_ntox86_64 -D_QNX_SOURCE -Isrc/common -Isrc/sentinel -Isrc/armsim -Isrc/teleop -O2 -g -std=c11 -Wall -Wextra -Werror  -c -o build/qnx/obj/tests/test_kin.o tests/test_kin.c
+  LINK build/qnx/bin/test_kin
+qcc -Vgcc_ntox86_64 -D_QNX_SOURCE -Isrc/common -Isrc/sentinel -Isrc/armsim -Isrc/teleop -O2 -g -std=c11 -Wall -Wextra -Werror  -c -o build/qnx/obj/tests/test_arm.o tests/test_arm.c
+  LINK build/qnx/bin/test_arm
+qcc -Vgcc_ntox86_64 -D_QNX_SOURCE -Isrc/common -Isrc/sentinel -Isrc/armsim -Isrc/teleop -O2 -g -std=c11 -Wall -Wextra -Werror  -c -o build/qnx/obj/tests/test_tel.o tests/test_tel.c
+  LINK build/qnx/bin/test_tel
+qcc -Vgcc_ntox86_64 -D_QNX_SOURCE -Isrc/common -Isrc/sentinel -Isrc/armsim -Isrc/teleop -O2 -g -std=c11 -Wall -Wextra -Werror  -c -o build/qnx/obj/tests/test_integration.o tests/test_integration.c
+  LINK build/qnx/bin/test_integration
+$ qcc -Vgcc_ntox86_64 -Wall -Wextra -o build/qnx/minimal/watchdog docs/codelab/minimal/watchdog.c
+$ qcc -Vgcc_ntox86_64 -Wall -Wextra -o build/qnx/minimal/heartbeat docs/codelab/minimal/heartbeat.c
+exit status: 0

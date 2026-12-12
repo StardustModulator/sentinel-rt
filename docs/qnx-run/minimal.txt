@@ -1,0 +1,8 @@
+$ ./watchdog &
+$ ./heartbeat 300 100 200
+watchdog: waiting on 'wd_demo', deadline 50 ms
+heartbeat: beat 100 sent, now silent for 200 ms
+watchdog: DEADLINE MISSED after beat 100: 51.007 ms since the last heartbeat (deadline 50 ms) -> SAFE STATE
+heartbeat: 300 beats sent
+watchdog: heartbeat back after 202.5 ms -> recovered
+watchdog: DEADLINE MISSED after beat 300: 50.930 ms since the last heartbeat (deadline 50 ms) -> SAFE STATE

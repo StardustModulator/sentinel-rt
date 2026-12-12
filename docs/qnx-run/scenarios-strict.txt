@@ -1,0 +1,150 @@
+$ ./scenarios/run.sh --profile strict --bin ./bin
+
+== Sentinel-RT scenarios on QNX, profile strict (bin ./bin)
+   deadlines: teleop 25/50/1000 ms, controller 5/25 ms, ack 10 ms, keepalive 100 ms; RT priorities: yes
+   tolerance: detect +15 ms, ack <= 2000 us, query rtt <= 50 ms, noise not tolerated, retry on host stall: no
+   system up (namespace scn26828823); status: cat /dev/sentinel
+
+== 01-network-stall: Network stall: the teleop link goes silent for 300 ms
+   expect: DEGRADED:teleop_stale@25 -> HOLD:teleop_stale@50 -> RUN (not latched)
+   bound:  each detection within its deadline after the stall (+ one 5 ms teleop period + profile
+   bound:  tolerance); arm has HOLD in force within SRT_TOL_ACK_US; back to RUN by itself
+   FAIL: sentinelctl: timed out after 3000 ms waiting for RUN (state ESTOP)
+
+== 02-slow-link: Slow link: +30 ms latency on every teleop cycle for 2 s
+   expect: DEGRADED:teleop_stale (repeatedly, never HOLD or worse) -> RUN after the window
+   bound:  first DEGRADED within 25 ms + 30 ms of added delay; nothing latched
+   $ faultinj latency 30000 --for 2000
+   ok DEGRADED:teleop_stale<55      #6    RUN       -> DEGRADED  teleop_stale         25.88ms    cmd=SLOW ack=ok          latency=2009.5us t=+57.1ms
+   FAIL: DEGRADED:teleop_stale<55: ack latency 2009.5 us > 2000 us
+   FAIL: expected 'DEGRADED:teleop_stale<55'
+
+== 03-lossy-link: Lossy link: 60 % of teleop cycles dropped for 2 s
+   expect: DEGRADED:teleop_stale / short HOLDs come and go -> RUN; never SAFE_STOP or ESTOP
+   bound:  no latched state; RUN within 5 s of the start
+   $ faultinj drop 60 --for 2000
+   ok DEGRADED:teleop_stale         #8    RUN       -> DEGRADED  teleop_stale            25ms    cmd=SLOW ack=ok          latency=897.0us t=+241.8ms
+   FAIL: unexpected transition #21 RUN -> DEGRADED (cause ctrl_heartbeat)
+   FAIL: did not settle in RUN
+
+== 04-stall-during-approach: Network stall during the vessel approach
+   expect: (approach) DEGRADED:teleop_stale@25 -> HOLD:teleop_stale@50 -> RUN, then the operator
+   expect: retracts to the figure-8 before the no-fly margin
+   bound:  HOLD within 50 ms (+ tolerance) while the tip descends toward the vessel
+   -- The operator starts the descent toward the vessel.
+   $ faultinj path approach
+   $ faultinj stall 200
+   ok DEGRADED:teleop_stale@25      #27   RUN       -> DEGRADED  teleop_stale         25.79ms    cmd=SLOW ack=ok          latency=1005.0us t=+62.0ms
+   ok HOLD:teleop_stale@50          #28   DEGRADED  -> HOLD      teleop_stale         50.84ms    cmd=HOLD ack=ok          latency=1000.7us t=+87.0ms
+   ok RUN                           #29   HOLD      -> RUN       none                     0      cmd=RUN  ack=ok          latency=1002.4us t=+499.0ms
+   FAIL: DEGRADED:teleop_stale@25 detected at +62.0 ms, outside [0, 40] ms
+   FAIL: expected 'DEGRADED:teleop_stale@25 HOLD:teleop_stale@50 RUN'
+
+== 05-controller-hang: Controller hang: armsim's 1 kHz loop freezes for 400 ms
+   expect: DEGRADED:ctrl_heartbeat@CTRL_WARN (command not applied) -> ESTOP:arm_no_ack (brake line,
+   expect: armsim killed) ; restart armsim ; reset -> HOLD:operator -> RUN
+   bound:  ESTOP within ctrl_warn + ack timeout (host 20 + 20 ms, QNX 5 + 10 ms) + tolerance
+   $ faultinj freeze 400
+   ok DEGRADED:ctrl_heartbeat@5/noack  #32   RUN       -> DEGRADED  ctrl_heartbeat       5.949ms    cmd=SLOW ack=timeout     t=+42.6ms
+   ok ESTOP:arm_no_ack<15/noack     #33   DEGRADED  -> ESTOP     arm_no_ack              11ms    cmd=STOP ack=none        t=+53.6ms
+   FAIL: DEGRADED:ctrl_heartbeat@5/noack detected at +42.6 ms, outside [-20, 20] ms
+   FAIL: expected 'DEGRADED:ctrl_heartbeat@5/noack ESTOP:arm_no_ack<15/noack'
+
+== 06-wedged-controller: Wedged controller: armsim's IPC thread spins forever, heartbeats continue
+   expect: ESTOP:arm_no_ack (no ack to the keepalive; brake line; armsim killed); sentinel answers
+   expect: queries throughout ; restart armsim ; reset -> HOLD:operator -> RUN
+   bound:  ESTOP within keepalive + ack timeout (100 + 20 ms host, 100 + 10 ms QNX) + tolerance;
+   bound:  every sentinel query answered within SRT_TOL_RTT_MS
+   $ faultinj wedge
+   ok ESTOP:arm_no_ack<110/noack    #36   RUN       -> ESTOP     arm_no_ack           10.95ms    cmd=STOP ack=none        t=+49.8ms
+      brake_line: ASSERTED
+      escalations: 3
+      arm_link: none
+   restart armsim
+   $ echo reset > /dev/sentinel
+   ok HOLD:operator                 #37   ESTOP     -> HOLD      operator                 0      cmd=HOLD ack=ok          latency=2363.3us t=+327.1ms
+   ok RUN                           #38   HOLD      -> RUN       none                     0      cmd=RUN  ack=ok          latency=949.4us t=+579.9ms
+   FAIL: HOLD:operator: ack latency 2363.3 us > 2000 us
+   FAIL: expected 'HOLD:operator RUN'
+
+== 07-controller-crash: Controller crash: armsim is SIGKILLed
+   expect: DEGRADED:ctrl_heartbeat@CTRL_WARN -> SAFE_STOP:ctrl_heartbeat@CTRL_STOP (no arm to ack:
+   expect: brake line) ; stays latched after the restart ; reset -> HOLD:operator -> RUN
+   bound:  SAFE_STOP within the controller deadline (host 150 ms, QNX 25 ms) + tolerance
+   $ faultinj kill armsim
+   ok DEGRADED:ctrl_heartbeat@5/noack  #41   RUN       -> DEGRADED  ctrl_heartbeat       5.935ms    cmd=SLOW ack=unreachable t=+43.8ms
+   ok SAFE_STOP:ctrl_heartbeat@25/noack  #42   DEGRADED  -> SAFE_STOP ctrl_heartbeat       25.94ms    cmd=STOP ack=unreachable t=+63.8ms
+   FAIL: DEGRADED:ctrl_heartbeat@5/noack detected at +43.8 ms, outside [-20, 20] ms
+   FAIL: expected 'DEGRADED:ctrl_heartbeat@5/noack SAFE_STOP:ctrl_heartbeat@25/noack'
+
+== 08-joint-velocity-runaway: Joint-velocity runaway: 12 N m torque bias on the base joint
+   expect: [DEGRADED] -> [HOLD] -> ESTOP:joint_velocity (latched) ; clear ; reset -> HOLD:operator -> RUN
+   bound:  ESTOP within 500 ms of the fault; every command acknowledged
+   $ faultinj runaway --joint 0 --torque 12
+   ok DEGRADED:joint_velocity?      #45   RUN       -> DEGRADED  joint_velocity       1.672rad/s cmd=SLOW ack=ok          latency=945.1us t=+45.6ms
+   ok ESTOP:joint_velocity<500      #46   DEGRADED  -> ESTOP     joint_velocity       3.017rad/s cmd=STOP ack=ok          latency=825.6us t=+59.7ms
+   $ faultinj clear
+   $ echo reset > /dev/sentinel
+   ok HOLD:operator                 #47   ESTOP     -> HOLD      operator                 0      cmd=HOLD ack=ok          latency=3342.9us t=+780.2ms
+   ok RUN                           #48   HOLD      -> RUN       none                     0      cmd=RUN  ack=ok          latency=874.9us t=+1033.5ms
+   FAIL: HOLD:operator: ack latency 3342.9 us > 2000 us
+   FAIL: expected 'HOLD:operator RUN'
+
+== 09-nofly-breach: No-fly breach: the operator steers into the vessel's safety margin
+   expect: DEGRADED:nofly_zone -> HOLD:nofly_zone (latched) ; retract + reset -> RUN (grace window)
+   bound:  HOLD before the tip reaches the vessel surface (clearance >= 0); acked
+   $ faultinj path approach
+   ok DEGRADED:nofly_zone           #53   RUN       -> DEGRADED  nofly_zone         0.04999m     cmd=SLOW ack=ok          latency=960.0us t=+4779.2ms
+   ok HOLD:nofly_zone               #54   DEGRADED  -> HOLD      nofly_zone         0.01998m     cmd=HOLD ack=ok          latency=964.3us t=+6528.2ms
+      tip_m: 0.444 0.000 0.160
+      nofly_clearance_m: 0.0199
+   -- The operator retracts and resets: a grace window allows the retreat.
+   $ faultinj path figure8
+   $ echo reset > /dev/sentinel
+   ok DEGRADED:nofly_zone?          #55   HOLD      -> DEGRADED  nofly_zone         0.01998m     cmd=SLOW ack=ok          latency=878.2us t=+7608.2ms
+   ok RUN                           #56   DEGRADED  -> RUN       none                     0      cmd=RUN  ack=ok          latency=946.9us t=+8000.2ms
+   settled in RUN
+
+== 10-cpu-hog-storm: CPU hog storm at high priority (SCHED_FIFO 55: above armsim, below the sentinel)
+   expect: with RT priorities (QNX, root): the starved controller misses its deadline ->
+   expect: ESTOP (arm_no_ack or ctrl_heartbeat path) while the sentinel stays on time ; recover.
+   expect: without RT (non-root Linux): no latched state; transient heartbeat DEGRADED/HOLD only
+   bound:  sentinel query round trip <= SRT_TOL_RTT_MS during the storm; no unexpected latch
+   $ faultinj hog --threads 4 --prio 55 --for 1500
+   ok DEGRADED?/anyack              #57   RUN       -> DEGRADED  ctrl_heartbeat       5.707ms    cmd=SLOW ack=timeout     t=+40.7ms
+   ok ESTOP:arm_no_ack/noack        #58   DEGRADED  -> ESTOP     arm_no_ack           10.98ms    cmd=STOP ack=none        t=+51.7ms
+   restart armsim
+   $ echo reset > /dev/sentinel
+   ok HOLD:operator                 #59   ESTOP     -> HOLD      operator                 0      cmd=HOLD ack=ok          latency=2255.7us t=+1724.9ms
+   ok RUN                           #60   HOLD      -> RUN       none                     0      cmd=RUN  ack=ok          latency=1934.5us t=+1980.8ms
+   FAIL: HOLD:operator: ack latency 2255.7 us > 2000 us
+   FAIL: expected 'HOLD:operator RUN'
+
+== 11-operator-estop: Operator E-stop through /dev/sentinel, then reset
+   expect: ESTOP:operator (latched for as long as it takes) ; reset -> HOLD:operator -> RUN
+   bound:  ESTOP in force (acked) within SRT_TOL_ACK_US
+   $ echo estop > /dev/sentinel
+   ok ESTOP:operator                #65   RUN       -> ESTOP     operator                 0      cmd=STOP ack=ok          latency=850.9us t=+36.3ms
+   $ echo reset > /dev/sentinel
+   ok HOLD:operator                 #66   ESTOP     -> HOLD      operator                 0      cmd=HOLD ack=ok          latency=2156.9us t=+717.3ms
+   ok RUN                           #67   HOLD      -> RUN       none                     0      cmd=RUN  ack=ok          latency=922.5us t=+972.7ms
+   FAIL: HOLD:operator: ack latency 2156.9 us > 2000 us
+   FAIL: expected 'HOLD:operator RUN'
+
+== Summary: 1 passed, 10 failed, 0 retried (profile strict)
+   01-network-stall               FAIL
+   02-slow-link                   FAIL
+   03-lossy-link                  FAIL
+   04-stall-during-approach       FAIL
+   05-controller-hang             FAIL
+   06-wedged-controller           FAIL
+   07-controller-crash            FAIL
+   08-joint-velocity-runaway      FAIL
+   09-nofly-breach                PASS
+   10-cpu-hog-storm               FAIL
+   11-operator-estop              FAIL
+   escalations: 4
+   arm_overruns: 0
+   arm_jitter_max_us: 837.2
+   supervisor_loop_gap_max_ms: 0.0
+   reaction_latency_us: n=51 p50=1001.7 p99=5852.8 max=5852.8

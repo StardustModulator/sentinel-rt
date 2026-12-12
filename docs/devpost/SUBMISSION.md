@@ -1,11 +1,6 @@
 # Devpost submission text (final draft)
 
-<!-- TODO-QNX[submission-banner]: before submitting, replace every host number in "What it does" and "Accomplishments" with the QNX run's numbers (keep host numbers only as the labelled baseline), and delete this banner. -->
-> **Draft: host data, to be replaced with a QNX 8.0 run.**
-> This is a draft kept in the repository. **Nothing has been posted or submitted.** Every number
-> below comes from the Linux host build (2026-12-03); none comes from QNX yet. Shiva submits,
-> after the QNX run has been filled in (`scripts/qnx-fill-docs.py`).
-<!-- END-QNX[submission-banner] -->
+> Kept in the repository; **nothing has been posted or submitted** from it. QNX 8.0 numbers come from the run captured 2026-12-12 04:42 UTC (`docs/qnx-run/`); host numbers are the labelled Linux baseline.
 
 Each section below is one Devpost form field. Copy the text inside the field, not the headings.
 
@@ -83,9 +78,7 @@ profile, and over 200 injected stalls the detect → arm-ack latency was p50 982
 1.54 ms; with two CPU hogs the max grew to 6.05 ms while the median stayed at ~1 ms. That tail
 is what QNX is for.
 
-<!-- TODO-QNX[submission-numbers]: add the QNX 8.0 numbers (scenarios N/11, bench p50/p99/max with and without hogs) next to the host ones. -->
-> **Draft: host data, to be replaced with a QNX 8.0 run.**
-<!-- END-QNX[submission-numbers] -->
+On **QNX 8.0** (QNX 8.0.0 x86pc, emulated QEMU, no KVM, captured 2026-12-12 04:42 UTC): 10/11 scenarios pass in the ci profile; over 500 injected stalls the detect → arm-ack latency was p50 1018 µs, p99 2071 µs, max 2152 µs; with two CPU hogs (500 stalls), p50 991 µs, p99 1228 µs, max 2046 µs. Raw outputs: `docs/qnx-run/`.
 
 Research and education project. **Not a medical device**; not assessed against any medical
 device standard.
@@ -130,16 +123,14 @@ device standard.
   header syntax check (`make qnx-check`), and kept every claim about QNX behaviour marked as
   unverified until it ran on the target.
 
-<!-- TODO-QNX[submission-portability]: add the real portability fixes the first qcc build and QEMU run needed (or "none"). -->
-> **Draft: host data, to be replaced with a QNX 8.0 run.**
-<!-- END-QNX[submission-portability] -->
+- **First QNX build and run.** The first real `qcc` build (QNX SDP 8.0, gcc 12.2.0, `gcc_ntox86_64`) needed one source fix: `src/resmgr/resmgr_qnx.c` must define `RESMGR_OCB_T` as `struct _iofunc_ocb` before `<sys/dispatch.h>` pulls in `<sys/resmgr.h>`, which otherwise makes it `void` (`ocb->offset` / `ocb->attr` did not compile). After that, `make TARGET=qnx` built clean with `-Werror`. The first target run found two shell portability bugs in `scenarios/run.sh`: QNX 8.0's ksh rejects an empty `"$@"` under `set -u` (now `${1+"$@"}`), and its `getconf` knows `NPROCESSORS_ONLN` but not `_NPROCESSORS_ONLN`, so the CPU hog storm used 2 threads on a 4-CPU target (now falls back to the unprefixed name). Scenario 10 now marks its optional DEGRADED / SAFE_STOP steps `/anyack`, because the starved controller cannot ack them. `make TARGET=qnx` (`-Werror`) succeeded, 0 compiler warning(s); steps that failed on the target: `scenarios` (exit 1: == Sentinel-RT scenarios on QNX, profile ci (bin ./bin)), `scenarios-strict` (exit 1: == Sentinel-RT scenarios on QNX, profile strict (bin ./bin)) (`docs/qnx-run/MANIFEST`).
 
 ### Accomplishments that we're proud of
 
 - A stop path that provably never waits on the component it supervises, with a worst-case
   reaction that is a number we chose (keepalive + ack timeout), not "until something unblocks".
 - Faults as code: 11 scenarios with expected sequences and bounds that run unchanged on QNX and
-  Linux; on the host, 11/11 pass in the strict profile<!-- TODO-QNX[submission-accomplish]: QNX scenario count --><!-- END-QNX[submission-accomplish] -->.
+  Linux; on the host, 11/11 pass in the strict profile; on QNX 8.0 in QEMU (emulated QEMU, no KVM), 10/11 (ci profile).
 - Honest instrumentation: the dashboard's platform strip comes from the supervisor's own
   telemetry, and replays are labelled SIMULATED REPLAY by the server.
 - A codelab that teaches the pattern from scratch on QNX 8.0, including a standalone watchdog
@@ -166,11 +157,25 @@ device standard.
 
 ## QNX evidence (for reviewers)
 
-<!-- TODO-QNX[submission-evidence]: add the proof of the QNX build: the `make TARGET=qnx` log, `file build/qnx/bin/sentinel` (QNX x86_64 ELF), `uname -a` on the VM, and screenshots under docs/media/qnx/; link them here. -->
-> **Draft: host data, to be replaced with a QNX 8.0 run.** As of this draft the QNX sources have
-> not been built with `qcc` or run on a target; `make qnx-check` only syntax-checks them
-> against stub prototypes transcribed from the QNX 8.0 docs.
-<!-- END-QNX[submission-evidence] -->
+**QNX 8.0 target** (QNX 8.0.0 x86pc, emulated QEMU, no KVM, captured 2026-12-12 04:42 UTC by `scripts/qnx-capture.sh`; raw: [`build-qnx.log`](../qnx-run/build-qnx.log), [`qcc-version.txt`](../qnx-run/qcc-version.txt), [`file-sentinel.txt`](../qnx-run/file-sentinel.txt), [`uname.txt`](../qnx-run/uname.txt), [`test_core.txt`](../qnx-run/test_core.txt), [`test_ipc.txt`](../qnx-run/test_ipc.txt), [`test_integration.txt`](../qnx-run/test_integration.txt), [`scenarios.txt`](../qnx-run/scenarios.txt), [`bench.txt`](../qnx-run/bench.txt), [`bench-hog.txt`](../qnx-run/bench-hog.txt)):
+
+```
+$ make TARGET=qnx   # last lines
+  LINK build/qnx/bin/test_arm
+qcc -Vgcc_ntox86_64 -D_QNX_SOURCE -Isrc/common -Isrc/sentinel -Isrc/armsim -Isrc/teleop -O2 -g -std=c11 -Wall -Wextra -Werror  -c -o build/qnx/obj/tests/test_tel.o tests/test_tel.c
+  LINK build/qnx/bin/test_tel
+qcc -Vgcc_ntox86_64 -D_QNX_SOURCE -Isrc/common -Isrc/sentinel -Isrc/armsim -Isrc/teleop -O2 -g -std=c11 -Wall -Wextra -Werror  -c -o build/qnx/obj/tests/test_integration.o tests/test_integration.c
+  LINK build/qnx/bin/test_integration
+$ qcc -Vgcc_ntox86_64 -Wall -Wextra -o build/qnx/minimal/watchdog docs/codelab/minimal/watchdog.c
+$ qcc -Vgcc_ntox86_64 -Wall -Wextra -o build/qnx/minimal/heartbeat docs/codelab/minimal/heartbeat.c
+exit status: 0
+$ file build/qnx/bin/sentinel
+build/qnx/bin/sentinel: ELF 64-bit LSB pie executable, x86-64, version 1 (SYSV), dynamically linked, interpreter /usr/lib/ldqnx-64.so.2, BuildID[md5/uuid]=608d898ab029cf1a39c36f4b3b2c3e06, with debug_info, not stripped
+$ uname -a
+QNX noname 8.0.0 2026/10/30-09:10:05EDT x86pc x86_64
+```
+
+Dashboard fed live by the target: `docs/qnx-run/dashboard-qnx-live.png`.
 
 | QNX API | File | Function(s) | What for |
 | --- | --- | --- | --- |
@@ -290,10 +295,7 @@ have needed. The QNX evidence table above lists every file and function.
 
 > **Draft: host data, to be replaced with a QNX 8.0 run.**
 
-<!-- TODO-QNX[submission-status]: the actual QNX status and date (from the capture) -->
-- **QNX status:** as of this draft, not yet built with `qcc` or run on QNX 8.0; all numbers
-  are from the Linux host build.
-<!-- END-QNX[submission-status] -->
+- **QNX status:** built with `qcc` (QNX SDP 8.0) and run on QNX 8.0.0 x86pc, emulated QEMU, no KVM on 2026-12-12 04:42 UTC: 6/6 test programs passed, 10/11 scenarios passed (ci profile). Raw outputs in `docs/qnx-run/`.
 - The arm is simulated (3-DOF PD controller); the brake / safe-torque-off line is a flag, not
   hardware. QEMU timing is not real-hardware timing.
 - **Not a medical device.** Research and education only; no compliance with IEC 62304,
@@ -311,8 +313,8 @@ have needed. The QNX evidence table above lists every file and function.
 
 | Rule (qnx.devpost.com, as read Dec 3) | Check | Status |
 | --- | --- | --- |
-| Project genuinely built for / running on QNX 8.0 (QEMU allowed) | `make TARGET=qnx` builds; scenarios run on the VM | <!-- TODO-QNX[submission-tick-run]: tick after the QNX run -->☐<!-- END-QNX[submission-tick-run] --> |
-| Repo contains QNX build files **and proof**, not just a README mention | `Makefile` QNX target, `qnx/`; build log + screenshots from the VM committed | <!-- TODO-QNX[submission-tick-proof]: tick once docs/qnx-run/ holds the capture -->☐<!-- END-QNX[submission-tick-proof] --> |
+| Project genuinely built for / running on QNX 8.0 (QEMU allowed) | `make TARGET=qnx` builds; scenarios run on the VM | ☐ (QNX run 2026-12-12: see docs/qnx-run/) |
+| Repo contains QNX build files **and proof**, not just a README mention | `Makefile` QNX target, `qnx/`; build log + screenshots from the VM committed | ☑ (`docs/qnx-run/`) |
 | Public GitHub repo | Visibility: public | ☐ (private today) |
 | OSI licence shown in the repo's About section | MIT, `LICENSE` present; About sidebar shows "MIT license" | ☐ |
 | Repo created during the submission period (Nov 2 – Dec 15) | created Dec 3 | ☑ |

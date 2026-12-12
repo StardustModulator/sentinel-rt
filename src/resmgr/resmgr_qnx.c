@@ -11,11 +11,17 @@
  * safety state itself and can crash without affecting the supervisor.
  *
  * Checked against the QNX 8.0 library reference and the Resource Manager
- * guide's sample io_read / io_write handlers (docs/qnx-api-review.md). Not
- * yet built with qcc. resmgr_attach() needs PROCMGR_AID_PATHSPACE and
+ * guide's sample io_read / io_write handlers (docs/qnx-api-review.md). Built
+ * with qcc 12.2.0 (gcc_ntox86_64, QNX SDP 8.0). resmgr_attach() needs PROCMGR_AID_PATHSPACE and
  * dispatch_create() PROCMGR_AID_PUBLIC_CHANNEL: run it as root.
  */
 #ifdef __QNXNTO__
+
+/* Must come before <sys/resmgr.h> (pulled in by <sys/dispatch.h>), which
+ * otherwise defines RESMGR_OCB_T as void and the handlers cannot use
+ * ocb->offset / ocb->attr. Found by the first real qcc build (QNX SDP 8.0). */
+struct _iofunc_ocb;
+#define RESMGR_OCB_T struct _iofunc_ocb
 
 #include <errno.h>
 #include <pthread.h>

@@ -1,0 +1,9 @@
+$ ./bin/faultinj wedge
+$ tail /tmp/sentinel-rt/sentinel.log   # lines written during this step
+[  1124.610] sentinel  ESCALATION: armsim (pid 22077464) did not apply command #25 (RUN) within 11.0 ms: brake line asserted, armsim killed (SIGKILL)
+[  1124.612] sentinel  RUN -> ESTOP  cause=arm_no_ack value=11.03ms  cmd=STOP (last resort: brake line + kill) timer_late=1034.7us
+$ ./bin/sentinelctl status | grep -E '^(state|cause|brake_line|escal)'
+state: ESTOP
+cause: arm_no_ack
+brake_line: ASSERTED
+escalations: 1

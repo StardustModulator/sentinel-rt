@@ -116,11 +116,11 @@ And any shell is an emergency stop button.
 25
 00:01:55,400 --> 00:02:02,738
 Safety is about the worst case, not the
-average. Over [N] injected stalls on QNX,
+average. Over 500 injected stalls on QNX in an emulated VM,
 
 26
 00:02:02,738 --> 00:02:09,533
-the worst reaction was [max] microseconds.
+the worst reaction was 2,152 microseconds.
 On a general-purpose Linux host,
 
 27

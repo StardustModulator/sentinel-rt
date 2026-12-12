@@ -1,0 +1,9 @@
+$ slay armsim; n=$?; echo "(slay: $n process slain)"; [ "$n" -ge 1 ]
+(slay: 1 process slain)
+$ tail /tmp/sentinel-rt/sentinel.log   # lines written during this step
+[  1134.860] sentinel  RUN -> DEGRADED  cause=ctrl_heartbeat value=5.853ms  cmd=SLOW NOT ACKED (armsim unreachable) timer_late=852.8us
+[  1134.880] sentinel  DEGRADED -> SAFE_STOP  cause=ctrl_heartbeat value=25.74ms  cmd=STOP NOT ACKED (armsim unreachable) timer_late=739.4us -> brake line asserted (simulated)
+$ ./bin/sentinelctl status | grep -E '^(state|cause|brake_line)'
+state: SAFE_STOP
+cause: ctrl_heartbeat
+brake_line: ASSERTED

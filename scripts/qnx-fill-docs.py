@@ -80,7 +80,18 @@ class Capture:
 
     @property
     def platform(self):
-        return "QNX %s %s" % (self.meta.get("uname_r", "?"), self.meta.get("uname_m", "?"))
+        p = "QNX %s %s" % (self.meta.get("uname_r", "?"), self.meta.get("uname_m", "?"))
+        vm = self.meta.get("vm", "")
+        return "%s, %s" % (p, vm) if vm else p
+
+    @property
+    def where(self):
+        """platform plus where it ran: the VM label if the capture has one"""
+        return self.platform if self.meta.get("vm") else self.platform + " in QEMU"
+
+    @property
+    def profile(self):
+        return self.meta.get("profile") or "strict"
 
     def bench(self, name):
         """{'HOLD': (n, p50, p99, max, mean), 'DEGRADED': ...} from latbench's table"""
@@ -102,8 +113,8 @@ class Capture:
                 out.append(l)
         return "\n".join(out)
 
-    def scenarios(self):
-        m = re.search(r"== Summary: (\d+) passed, (\d+) failed", self.text("scenarios-summary.txt"))
+    def scenarios(self, name="scenarios-summary.txt"):
+        m = re.search(r"== Summary: (\d+) passed, (\d+) failed", self.text(name))
         return (int(m.group(1)), int(m.group(1)) + int(m.group(2))) if m else None
 
 
@@ -188,14 +199,19 @@ class Filler:
                        "target measured; this page reports them as they are)")
             svg = "assets/latency-qnx.svg"
             parts = [self.head(doc, ["scenarios-summary.txt", "bench.txt", "bench-hog.txt"]),
-                     fence(c.text("scenarios-summary.txt")),
+                     "Scenarios, %s profile:" % c.profile, fence(c.text("scenarios-summary.txt")),
                      "Benchmark, %d stalls, quiet:" % qn, fence(c.bench_table("bench.txt")),
                      "With two CPU hogs (`HOG_THREADS=2 HOG_PRIO=45`), %d stalls:" % hn,
                      fence(c.bench_table("bench-hog.txt")),
                      "The claim, checked by `scripts/qnx-fill-docs.py`: the worst HOLD detect -> ack "
                      "on QNX stays within about one control period plus timer lateness "
                      "(%.0f us): max %.1f us quiet, %.1f us with the hogs. The claim %s. "
-                     "Scenarios on QNX: %d/%d passed." % (CLAIM_BOUND_US, qmax, hmax, verdict, ok, tot)]
+                     "Scenarios on QNX (%s profile): %d/%d passed." % (CLAIM_BOUND_US, qmax, hmax, verdict,
+                                                                      c.profile, ok, tot)]
+            st = c.scenarios("scenarios-strict-summary.txt")
+            if st:
+                parts.append("The same scenarios in the strict profile on this target: %d/%d passed "
+                             "([`scenarios-strict.txt`](%s))." % (st + (rel(doc, RUN_DIR + "/scenarios-strict.txt"),)))
             if os.path.isfile(os.path.join(self.root, "docs/codelab", svg)):
                 parts.append("![HOLD detect -> ack latency on QNX 8.0, quiet and with CPU hogs](%s)" % svg)
             return "\n\n".join(parts)
@@ -223,14 +239,15 @@ class Filler:
             if not bs:
                 return None
             (qn, q50, q99, qmax, _), (hn, h50, h99, hmax, _), (ok, tot) = bs
-            return ("On **QNX 8.0** (%s in QEMU, captured %s): %d/%d scenarios pass in the strict "
+            return ("On **QNX 8.0** (%s, captured %s): %d/%d scenarios pass in the %s "
                     "profile; over %d injected stalls the detect → arm-ack latency was p50 %.0f µs, "
                     "p99 %.0f µs, max %.0f µs; with two CPU hogs (%d stalls), p50 %.0f µs, p99 %.0f µs, "
                     "max %.0f µs. Raw outputs: `docs/qnx-run/`."
-                    % (c.platform, c.date, ok, tot, qn, q50, q99, qmax, hn, h50, h99, hmax))
+                    % (c.where, c.date, ok, tot, c.profile, qn, q50, q99, qmax, hn, h50, h99, hmax))
         if mid == "submission-accomplish":
             sc = c.scenarios()
-            return sc and "; on QNX 8.0 in QEMU, %d/%d" % sc
+            return sc and "; on QNX 8.0 in QEMU (%s), %d/%d (%s profile)" % (
+                c.meta.get("vm") or "x86_64", sc[0], sc[1], c.profile)
         if mid == "submission-portability":
             facts = self.run_facts()
             if facts is None:
@@ -256,10 +273,10 @@ class Filler:
                 return None
             passed = sum(1 for t in TESTS if c.rc.get(t) == 0)
             sc = c.scenarios()
-            return ("- **QNX status:** built with `qcc` (QNX SDP 8.0) and run on %s in QEMU on %s: "
+            return ("- **QNX status:** built with `qcc` (QNX SDP 8.0) and run on %s on %s: "
                     "%d/%d test programs passed%s. Raw outputs in `docs/qnx-run/`."
-                    % (c.platform, c.date, passed, len(TESTS),
-                       ", %d/%d scenarios passed" % sc if sc else ""))
+                    % (c.where, c.date, passed, len(TESTS),
+                       ", %d/%d scenarios passed (%s profile)" % (sc + (c.profile,)) if sc else ""))
         if mid == "submission-tick-run":
             sc = c.scenarios()
             if not (c.has("build-qnx.log") and sc):
@@ -429,8 +446,20 @@ def main():
         with open(srt, encoding="utf-8") as fh:
             t = fh.read()
         t2 = t.replace("[N]", str(b[0])).replace("[max]", "{:,.0f}".format(b[3]))
+        if "emulated" in cap.meta.get("vm", ""):
+            t2 = t2.replace("injected stalls on QNX,", "injected stalls on QNX in an emulated VM,")
         if t2 != t:
             with open(srt, "w", encoding="utf-8") as fh:
+                fh.write(t2)
+
+    # spoken numbers from an emulated VM say so (the subtitles above, the script here)
+    scr = os.path.join(root, "docs/video/SCRIPT.md")
+    if "emulated" in cap.meta.get("vm", "") and os.path.isfile(scr) and not a.dry_run:
+        with open(scr, encoding="utf-8") as fh:
+            t = fh.read()
+        t2 = re.sub(r"(Over [0-9,]+ injected stalls on QNX),", r"\1 in an emulated VM,", t)
+        if t2 != t:
+            with open(scr, "w", encoding="utf-8") as fh:
                 fh.write(t2)
 
     print("filled %d marker(s)%s: %s" % (len(f.filled), " (dry run)" if a.dry_run else "",

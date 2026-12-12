@@ -1,0 +1,5 @@
+- **Emulated, not real time:** the target is a QEMU x86_64 VM (4 vCPUs, 2 GB) on a host without `/dev/kvm`, so QEMU runs in pure emulation (TCG). Every timing on this page is from that emulated VM, not from QNX on real hardware or under KVM; expect real hardware to be tighter.
+- **Profile:** the scenarios were run in the `ci` timing profile (wider detection and ack tolerances, the same thresholds, sequences, acks and latching). In the `strict` profile the emulated VM misses the tight windows (1/11 passed in this run); that output is kept in `docs/qnx-run/scenarios-strict.txt`.
+- **Flaky under emulation:** scenario 04 (stall during approach) failed in this run (did not settle back to RUN in time) and passed in the previous full run on the same VM image the same day.
+- **Networking:** the VM uses QEMU user-mode networking (ssh forwarded to host port 2222, telemetry to 10.0.2.2) instead of the `virbr0` bridge that `mkqnximage --run` expects.
+- **Install:** QNX Software Center CLI `qnxsoftwarecenter_clt`: `-syncLicenseKeys` returned nothing; the licence key had to be activated with `-addLicenseKey` before `-installBaseline com.qnx.qnx800` would run.

@@ -16,6 +16,9 @@
 #                      (default: the source address of the route to the VM)
 #      SSH_OPTS        extra ssh/scp options
 #      BENCH_N         stalls per benchmark run (default 500)
+#      SRT_PROFILE     scenario profile on the target: strict (default) or ci
+#      SRT_VM_LABEL    how the target runs, shown next to every number in the docs
+#                      (e.g. "emulated QEMU, no KVM" when /dev/kvm is missing)
 #      NO_BUILD=1      deploy build/qnx/bin as it is
 #      NO_DASHBOARD=1  no host dashboard / screenshot
 #      VIZ_HTTP_PORT   host dashboard port (default 8080)
@@ -104,7 +107,7 @@ fi
 # ---- capture on the target ---------------------------------------------------
 log "capture on the target (tests, faults, /dev/sentinel, scenarios, 2 x $((${BENCH_N:-500})) stalls; ~15 min)"
 RDIR=$QNX_TARGET_DIR/capture
-$SSH "rm -rf $RDIR $RDIR.tar $RDIR.tar.gz; cd $QNX_TARGET_DIR && SRT_HOST_IP=$SRT_HOST_IP BENCH_N=${BENCH_N:-500} ./qnx-capture.sh $RDIR" \
+$SSH "rm -rf $RDIR $RDIR.tar $RDIR.tar.gz; cd $QNX_TARGET_DIR && SRT_HOST_IP=$SRT_HOST_IP BENCH_N=${BENCH_N:-500} SRT_PROFILE=${SRT_PROFILE:-strict} SRT_VM_LABEL='${SRT_VM_LABEL:-}' ./qnx-capture.sh $RDIR" \
     | tee "$OUT/.capture-console.txt" || echo "capture exited non-zero; fetching what it wrote" >&2
 
 log "fetch results"

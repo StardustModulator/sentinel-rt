@@ -1,0 +1,2 @@
+$ ./bin/test_core
+test_core: 24 tests, 565 checks, 0 failures

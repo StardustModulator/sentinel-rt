@@ -8,6 +8,10 @@
 #        BENCH_N       stalls per benchmark run (default 500)
 #        SKIP_SCENARIOS=1 / SKIP_BENCH=1   for a quick partial run
 #        PORT          latbench UDP port (default 47100, see run-bench.sh)
+#        SRT_PROFILE   scenario timing profile, strict (default) or ci; with ci
+#                      the strict run is captured too (scenarios-strict.txt)
+#        SRT_VM_LABEL  how the target runs, recorded in meta.txt and shown next
+#                      to every number (e.g. "emulated QEMU, no KVM")
 #
 # Layout expected next to this script (what scripts/qnx-deploy.sh copies):
 #   bin/  run-target.sh  run-bench.sh  scenarios/  minimal/{watchdog,heartbeat}
@@ -25,6 +29,8 @@ STAMP=$(date -u +%Y%m%dT%H%M%SZ)
 OUT=${1:-$HERE/capture-$STAMP}
 HOST_IP=${SRT_HOST_IP:-10.0.2.2}
 BENCH_N=${BENCH_N:-500}
+PROFILE=${SRT_PROFILE:-strict}
+VM_LABEL=${SRT_VM_LABEL:-}
 RUN_DIR=${SENTINEL_RUN_DIR:-/tmp/sentinel-rt}
 LOG=$RUN_DIR/sentinel.log
 export SENTINEL_RUN_DIR=$RUN_DIR
@@ -69,6 +75,8 @@ say "capture into $OUT"
     echo "uname_m=$(uname -m)"
     echo "bench_n=$BENCH_N"
     echo "host_ip=$HOST_IP"
+    echo "profile=$PROFILE"
+    echo "vm=$VM_LABEL"
 } >"$OUT/meta.txt"
 cap uname 'uname -a'
 cap pidin-info 'pidin info'
@@ -141,7 +149,8 @@ log_since devsentinel
 say "controller crash (slay armsim)"
 sys_start
 log_mark
-if command -v slay >/dev/null 2>&1; then cap crash 'slay armsim'; else cap crash './bin/faultinj kill armsim'; fi
+# slay's exit status is the number of processes it slew (1 = success here)
+if command -v slay >/dev/null 2>&1; then cap crash 'slay armsim; n=$?; echo "(slay: $n process slain)"; [ "$n" -ge 1 ]'; else cap crash './bin/faultinj kill armsim'; fi
 sleep 1
 log_since crash
 cap crash "./bin/sentinelctl status | grep -E '^(state|cause|brake_line)'"
@@ -149,10 +158,16 @@ sys_stop
 
 # ---- scenarios + benchmark -------------------------------------------------
 if [ "${SKIP_SCENARIOS:-0}" != 1 ]; then
-    say "scenarios (strict profile, a few minutes)"
-    cap scenarios "./scenarios/run.sh --bin ./bin --telemetry $HOST_IP:47000"
+    say "scenarios ($PROFILE profile, a few minutes)"
+    cap scenarios "./scenarios/run.sh --profile $PROFILE --bin ./bin --telemetry $HOST_IP:47000"
     sed -n '/== Summary/,$p' "$OUT/scenarios.txt" >"$OUT/scenarios-summary.txt"
     sys_stop
+    if [ "$PROFILE" != strict ]; then
+        say "scenarios (strict profile too, for reference)"
+        cap scenarios-strict "./scenarios/run.sh --profile strict --bin ./bin"
+        sed -n '/== Summary/,$p' "$OUT/scenarios-strict.txt" >"$OUT/scenarios-strict-summary.txt"
+        sys_stop
+    fi
 fi
 if [ "${SKIP_BENCH:-0}" != 1 ]; then
     say "benchmark N=$BENCH_N (quiet)"
