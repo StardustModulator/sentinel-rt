@@ -1,0 +1,29 @@
+$ cat /dev/sentinel
+state: RUN
+cause: none
+demand: RUN (none)
+latched: RUN (none)
+manual_hold: no
+reset_grace: no
+brake_line: released
+uptime_s: 12.7
+teleop_age_ms: 3.65
+ctrl_age_ms: 0.79
+arm_mode: RUN (acknowledged RUN)
+arm_link: connected (pid 35127319)
+cmd: #122 RUN acked, last ack rtt 1065.1 us, ack timeout 10 ms, keepalive 100 ms
+escalations: 0
+q_rad: -0.069 0.551 -1.691
+tip_m: 0.422 -0.029 0.210
+nofly_clearance_m: 0.0775
+arm_overruns: 39
+arm_jitter_max_us: 3123.7
+supervisor_loop_gap_max_ms: 0.0
+events: 1
+last_event: #1 HOLD->RUN cause=none value=0 ack=ok latency_us=1159.0
+reaction_latency_us: n=1 p50=1159.0 p99=1159.0 max=1159.0
+$ faultinj stall 300
+$ sentinelctl events 1
+  #2    RUN       -> DEGRADED  teleop_stale         25.91ms    cmd=SLOW ack=ok          latency=984.0us
+  #3    DEGRADED  -> HOLD      teleop_stale         50.86ms    cmd=HOLD ack=ok          latency=1080.8us
+  #4    HOLD      -> RUN       none                     0      cmd=RUN  ack=ok          latency=901.6us

@@ -22,6 +22,9 @@
 typedef struct {
     char os[32], release[48], machine[32];
     char ipc[16];  /* sipc_impl(): "qnx-native" | "linux-shim" */
+    char virt[48]; /* how the target is hosted, as the OPERATOR states it (env SRT_VM_LABEL,
+                    * e.g. "emulated QEMU, no KVM"); empty = not stated. The sentinel cannot
+                    * detect emulation itself, so this is a label, never a measurement. */
     bool rt;       /* SCHED_FIFO granted */
     int prio;      /* its priority when rt */
     int timers;    /* pulse-delivering timers on the sentinel's channel */

@@ -92,6 +92,10 @@ function renderMode(snap) {
   if (replay) document.documentElement.dataset.mode = "replay";
   if (document.documentElement.dataset.mode === "replay") {
     const r = snap.replay || {};
+    // a recording of a run on the QNX target (the telemetry says so) is not "simulated":
+    // still labelled a replay, never passed off as live
+    const main = document.querySelector("#replay-flag .rf-main");
+    if (main) main.textContent = snap.state && snap.state.platform && snap.state.platform.ipc === "qnx-native" ? "Replay of a recorded QNX run" : "Simulated replay";
     const pos = r.pos_s != null ? `${r.pos_s.toFixed(1)} / ${(r.duration_s || 0).toFixed(1)} s` : "";
     $("replay-sub").textContent = `recorded telemetry, not live · ${r.file || "recording"}` +
       (pos ? ` · ${pos}` : "") + (r.frozen ? " · paused" : r.speed && r.speed !== 1 ? ` · ×${r.speed}` : "");
@@ -105,7 +109,11 @@ function renderMode(snap) {
 function platformInfo(p) {
   if (!p) return { kind: "none", label: "platform not reported", detail: "" };
   const qnx = p.ipc === "qnx-native";
-  const label = qnx ? `${p.os === "QNX" ? "QNX" : p.os} ${p.release} native` : `host: ${p.os} shim`;
+  // p.virt: how the target is hosted, as its operator states it (SRT_VM_LABEL, e.g.
+  // "emulated QEMU, no KVM"). When present it replaces "native": the strip then says
+  // exactly what the run was, and never claims more than the telemetry does.
+  const virt = typeof p.virt === "string" && p.virt ? p.virt : "";
+  const label = qnx ? `${p.os === "QNX" ? "QNX" : p.os} ${p.release} ${virt ? "· " + virt : "native"}` : `host: ${p.os} shim`;
   const sched = p.sched === "SCHED_FIFO" ? `SCHED_FIFO prio ${p.prio}` : "no SCHED_FIFO";
   const detail = `${p.release} ${p.machine} · ${sched}`;
   return { kind: qnx ? "qnx" : "host", label, detail, qnx };

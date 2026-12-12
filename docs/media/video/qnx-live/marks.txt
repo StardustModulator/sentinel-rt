@@ -1,0 +1,16 @@
+5 0 2693.092172 cat /dev/sentinel
+5 1 2697.258067 faultinj stall 300
+5 2 2699.374078 sentinelctl events 1
+6 0 2702.543568 faultinj wedge
+6 1 2703.253922 head -3 /dev/sentinel
+6 2 2703.339352 sentinelctl status | grep -E '^(brake_line|escalations|arm_link):'
+6 3 2703.430824 grep ESCALATION /tmp/sentinel-rt/sentinel.log | tail -2
+7 0 2707.621739 echo reset > /dev/sentinel
+7 1 2708.908797 head -2 /dev/sentinel
+7 2 2712.077794 slay armsim
+7 3 2712.974313 head -3 /dev/sentinel
+7 4 2714.635002 head -3 /dev/sentinel
+8 0 2718.089740 faultinj hog --threads 4 --prio 55 --for 1500
+8 1 2723.208746 sentinelctl status | grep -E '^(state|supervisor_loop_gap_max_ms):'
+9 0 2727.709929 echo estop > /dev/sentinel
+9 1 2728.397909 head -3 /dev/sentinel

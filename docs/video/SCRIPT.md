@@ -22,7 +22,7 @@
 | --- | --- | --- |
 | **D** | Diagram / B-roll | `docs/codelab/assets/*.svg` (static, or animated per the [codelab storyboard](../codelab/CODELAB.md#diagram-storyboard-for-the-animated-visuals)) |
 | **Q** | Live QNX terminal | `ssh root@<vm-ip>` into the QEMU x86_64 VM; or the QEMU console |
-| **L** | Live dashboard, fed by the QNX target | `python3 host/viz/viz.py --bind 0.0.0.0` on the host, `./run-target.sh <host-ip>` on the VM; browser at `http://127.0.0.1:8080/?kiosk=1`. The platform strip must read `QNX <release> native` |
+| **L** | Live dashboard, fed by the QNX target | `python3 host/viz/viz.py --bind 0.0.0.0` on the host, `./run-target.sh <host-ip>` on the VM; browser at `http://127.0.0.1:8080/?kiosk=1`. The platform strip must read `QNX <release> · emulated QEMU, no KVM` (or `QNX <release> native` on real hardware) |
 | **R** | Dashboard **replay** (host recording) | `python3 host/viz/viz.py --demo-replay host/viz/samples/host-scenarios-strict.jsonl.gz`, `?kiosk=1`. Always shows **SIMULATED REPLAY**; never cut so the label is hidden |
 | **T** | Title / end cards | plain text on the dashboard background (`#1F1F1F`), Geist / Geist Mono (OFL, bundled in `host/viz/design/fonts`) |
 
@@ -35,11 +35,11 @@ Times are cumulative. Word counts are for the voiceover cell only.
 | 1 | 0:00–0:12 | Diagram: a robot arm tip descending toward a vessel; a teleop link line between "surgeon console" and the arm; the line breaks; the arm keeps moving; freeze frame. | D | "A surgeon steers a robot arm over a network. The link drops. For the next fraction of a second, the arm keeps doing the last thing it heard." | 28 | *Teleoperated robot, network link lost* |
 | 2 | 0:12–0:28 | Title card "Sentinel-RT", then `microkernel.svg`: the core, processes in orbit, the sentinel highlighted at priority 60. | T, D | "Sentinel-RT is a safety supervisor for teleoperated arms, built on QNX 8.0. It is a separate, highest-priority process that watches every link, and moves the arm to a safe state within a bounded, measured time." | 35 | *Sentinel-RT: a separate, highest-priority safety supervisor on QNX 8.0* |
 | 3 | 0:28–0:50 | `deadline-timeline.svg` animated: heartbeat dots, the deadline flag riding ahead, dots stop, flag turns into a pulse, state wheel to DEGRADED then HOLD. Then `stop-path.svg` right half: pulse out, stopwatch, red lever. | D | "Every component sends heartbeat pulses. Each one re-arms a kernel timer whose expiry arrives as a message, in the same loop. Commands to the arm are pulses too, so the supervisor can never block on the thing it supervises. If the arm doesn't confirm in time, it escalates." | 48 | *Heartbeats: MsgSendPulse · Deadlines: SIGEV_PULSE timers · Commands: pulses + ack deadline* |
-| 4 | 0:50–1:02 | Split screen: left Q, `./run-target.sh 10.0.2.2`; right L comes alive, platform strip readable. Zoom on strip for 1 s. | Q + L | "This is QNX 8.0 in QEMU. Live, not a replay: the dashboard is fed by the target's telemetry, and the platform strip says what it's running on." | 27 | *Live: QNX 8.0, QEMU x86_64* |
+| 4 | 0:50–1:02 | Split screen: left Q, `./run-target.sh 10.0.2.2`; right L comes alive, platform strip readable. Zoom on strip for 1 s. | Q + L | "This is QNX 8.0 in an emulated QEMU VM, no KVM. The dashboard replays telemetry recorded from the target during a live run, and the platform strip says what it ran on." | 27 | *QNX 8.0 in emulated QEMU (no KVM): replay of a recorded live run* |
 | 5 | 1:02–1:15 | Q: `cat /dev/sentinel` (status scrolls), then `./bin/faultinj stall 300`. L: RUN → DEGRADED → HOLD → RUN on the timeline. | Q + L | "The safety interface is a resource manager: cat it for status. Now I cut the operator link for 300 milliseconds. Degraded at 25, hold at 50, and back by itself." | 30 | *`faultinj stall 300` → HOLD at the 50 ms deadline* |
 | 6 | 1:15–1:29 | Q: `./bin/faultinj wedge`. L: ESTOP, cause `arm_no_ack`, brake line ASSERTED. Q: sentinel log ESCALATION line visible. | Q + L | "Harder: the controller's command thread hangs, while its heartbeat still looks healthy. The command isn't acknowledged within ten milliseconds, so the sentinel latches E-stop, asserts the brake line, and kills the controller." | 32 | *Wedged controller → ESTOP (no ack within 10 ms)* |
 | 7 | 1:29–1:41 | Q: restart, `echo reset > /dev/sentinel`, then `slay armsim`. L: SAFE_STOP, latched. | Q + L | "Reset is a write to the device. Now I kill the controller outright. Its deadline passes, safe stop, and it stays latched until an operator resets it." | 27 | *`slay armsim` → SAFE_STOP (latched)* |
-| 8 | 1:41–1:50 | Q: `./bin/faultinj hog --threads 2 --prio 55 --for 3000`. L: controller starved; sentinel reacts; supervisor loop gap stays near its tick. | Q + L | "A CPU hog above the controller, below the supervisor. The controller starves; the supervisor still runs on time." | 18 | *CPU hog at priority 55: the sentinel at 60 still on time* |
+| 8 | 1:41–1:50 | Q: `./bin/faultinj hog --threads 4 --prio 55 --for 1500` (one hog thread per vCPU; 2 threads on 4 vCPUs do not starve the controller). L: controller starved; sentinel reacts; supervisor loop gap stays near its tick. | Q + L | "A CPU hog above the controller, below the supervisor. The controller starves; the supervisor still runs on time." | 18 | *CPU hog at priority 55: the sentinel at 60 still on time* |
 | 9 | 1:50–1:55 | Q: `echo estop > /dev/sentinel`. L: ESTOP: operator. | Q + L | "And any shell is an emergency stop button." | 8 | *`echo estop > /dev/sentinel`* |
 | 10 | 1:55–2:17 | Benchmark: histogram of detect → ack latency on QNX, bound line, p50 / p99 / **max** numbers; then the Linux-host histogram beside it, labelled "Linux host, no RT". | D (from bench CSVs) | "Safety is about the worst case, not the average. Over 500 injected stalls on QNX in an emulated VM, the worst reaction was 2,152 microseconds. On a general-purpose Linux host, the median looks similar, but under load the tail stretches into milliseconds." | 38 | *Reaction latency: p50 · p99 · max (QNX 8.0 vs Linux host)* |
 | 11 | 2:17–2:35 | Text card over the arm diagram: "Research and education project. Not a medical device." Then the 11 scenarios list from `scenarios/README.md`, all ticked. | T, D | "Teleoperated surgery and assistive robots need exactly this: isolation, deterministic scheduling, and reactions you can measure. Sentinel-RT is a research prototype, not a medical device. Eleven fault scenarios are scripted, and every one is checked." | 35 | *Research / education only · not a medical device* |
@@ -73,7 +73,7 @@ labelled "QNX 8.0: pending" and the voiceover drops the QNX numbers.
       name, host name or path you don't want public (`PS1='# '` on the VM is fine).
 - [ ] Notifications off; no email, chat or calendar visible anywhere.
 - [ ] **Live vs replay.** Shots 4 to 9 use **L** (live, fed by the QNX target). The platform
-      strip must read `QNX ... native`. If it says `host: Linux shim`, that take is not live
+      strip must read `QNX ... native` or, on the emulated VM, `QNX ... · emulated QEMU, no KVM`. If it says `host: Linux shim`, that take is not live
       QNX footage and is not used in shots 4 to 9.
 - [ ] **Replay (R) is never passed off as live.** If any replay footage is used (for example a
       backdrop behind a title card), the **SIMULATED REPLAY** label stays fully visible in
@@ -99,10 +99,14 @@ labelled "QNX 8.0: pending" and the voiceover drops the QNX numbers.
 
 ## What must be (re-)recorded on QNX
 
-<!-- TODO-QNX[script-live]: record shots 4-9 live on the QEMU VM with the dashboard fed by the target (platform strip "QNX ... native"), then rebuild the cut with scripts/make-video.sh (docs/media/video/README.md). Needs the target and a person at the screen; cannot be auto-filled. -->
-> **Host stand-in until then.** The silent cut in `docs/media/video/` uses the Linux-host
-> replay for shots 4 to 9, labelled on screen.
-<!-- END-QNX[script-live] -->
+**Done 2026-12-12: shots 4 to 9 are QNX footage.** They were recorded from a live run on the QNX 8.0 QEMU VM
+(emulated, **no KVM**, so everything is slower than real hardware and says so on screen).
+The dashboard in those shots replays the telemetry recorded from that run
+(`docs/media/video/qnx-live/qnx-live-run.jsonl.gz`), so its own flag reads **REPLAY OF A RECORDED QNX RUN**
+(not "live") and the platform strip reads `QNX 8.0.0 · emulated QEMU, no KVM`. The terminal text is the
+target's real output, with each command stamped at the moment it was typed
+(`scripts/video/capture-qnx-live.sh`, `docs/media/video/qnx-live/`). Voiceover shot 4 says "replays telemetry
+recorded from the target during a live run", not "live". Details: `docs/media/video/README.md`.
 
 Deadlines said in shots 6 and 7, checked against the code on 2026-12-11: ack deadline 10 ms
 and keepalive 100 ms are the sentinel's defaults (`src/sentinel/sentinel_main.c`, `main`);
@@ -114,7 +118,7 @@ QNX benchmark by `scripts/qnx-fill-docs.py`.
 
 | Shot | Must show (from the QNX run) | Host stand-in today |
 | --- | --- | --- |
-| 4 | `run-target.sh` on the VM; dashboard platform strip `QNX <release> native` | none (do not substitute) |
+| 4 | `run-target.sh` on the VM; dashboard platform strip `QNX <release> · emulated QEMU, no KVM` | none (do not substitute); done in the 2026-12-12 cut |
 | 5 | `cat /dev/sentinel` (real resource manager); stall → HOLD at the 50 ms deadline | host: `faultinj stall 300` gave DEGRADED at 25.02 ms, HOLD at 50.03 ms (2026-12-03) |
 | 6 | `faultinj wedge` → ESTOP `arm_no_ack`, ESCALATION log line | host: ESTOP after a 10.0 ms ack timeout, armsim killed (2026-12-03) |
 | 7 | `echo reset > /dev/sentinel`; `slay armsim` → SAFE_STOP at the 25 ms controller deadline | host scenario 07: SAFE_STOP at 150.2 ms (host deadline 150 ms) |

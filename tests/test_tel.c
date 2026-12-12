@@ -140,6 +140,23 @@ static void test_state_evidence(void)
         CHECK(strstr(line, old[i]) != NULL);
 }
 
+static void test_virt_label(void)
+{
+    tel_platform_t p;
+    memset(&p, 0, sizeof p);
+    snprintf(p.os, sizeof p.os, "QNX");
+    snprintf(p.release, sizeof p.release, "8.0.0");
+    snprintf(p.machine, sizeof p.machine, "x86_64");
+    snprintf(p.ipc, sizeof p.ipc, "qnx-native");
+    snprintf(p.virt, sizeof p.virt, "emulated QEMU, no KVM");
+    tel_snapshot_t s;
+    sample_snapshot(&s, &p);
+    char line[TEL_LINE_MAX];
+    int n = tel_format_state(&s, 1, 80, 90, 3, line, sizeof line);
+    CHECK(n > 0 && json_shape_ok(line));
+    CHECK(strstr(line, "\"timers\":0,\"virt\":\"emulated QEMU, no KVM\"}") != NULL);
+}
+
 static void test_state_unknown_platform(void)
 {
     tel_snapshot_t s;
@@ -261,6 +278,7 @@ int main(int argc, char **argv)
     RUN_TEST(test_json_str);
     RUN_TEST(test_platform_detect);
     RUN_TEST(test_state_evidence);
+    RUN_TEST(test_virt_label);
     RUN_TEST(test_state_unknown_platform);
     RUN_TEST(test_state_scenario);
     RUN_TEST(test_worst_case_fits);

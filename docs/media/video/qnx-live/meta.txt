@@ -1,0 +1,4 @@
+captured_utc=20261212T052728Z
+vm=emulated QEMU, no KVM
+uname=QNX noname 8.0.0 2026/10/30-09:10:05EDT x86pc x86_64
+host_kvm=no

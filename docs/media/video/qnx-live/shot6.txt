@@ -1,0 +1,11 @@
+$ faultinj wedge
+$ head -3 /dev/sentinel
+state: ESTOP
+cause: arm_no_ack
+demand: SAFE_STOP (ctrl_heartbeat)
+$ sentinelctl status | grep -E '^(brake_line|escalations|arm_link):'
+brake_line: ASSERTED
+arm_link: none
+escalations: 1
+$ grep ESCALATION /tmp/sentinel-rt/sentinel.log | tail -2
+[  2702.674] sentinel  ESCALATION: armsim (pid 35127319) did not apply command #217 (RUN) within 10.9 ms: brake line asserted, armsim killed (SIGKILL)

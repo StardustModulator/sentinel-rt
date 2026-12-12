@@ -60,7 +60,8 @@ static void sanitize(char *dst, size_t n, const char *src)
     for (; src && src[i] && i + 1 < n; i++) {
         unsigned char c = (unsigned char)src[i];
         dst[i] = (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') ||
-                         c == ' ' || c == '.' || c == '_' || c == '+' || c == '-'
+                         c == ' ' || c == '.' || c == '_' || c == '+' || c == '-' || c == ',' || c == '(' ||
+                         c == ')'
                      ? (char)c
                      : '_';
     }
@@ -80,6 +81,7 @@ void tel_platform_detect(tel_platform_t *p, const char *ipc, bool rt, int prio, 
         snprintf(p->os, sizeof p->os, "unknown");
     }
     sanitize(p->ipc, sizeof p->ipc, ipc ? ipc : "unknown");
+    sanitize(p->virt, sizeof p->virt, getenv("SRT_VM_LABEL"));
     p->rt = rt;
     p->prio = rt ? prio : 0;
     p->timers = timers;
@@ -158,15 +160,19 @@ static int fmt_evidence(const tel_snapshot_t *s, char *buf, size_t len)
     const tel_platform_t *p = s->platform;
     char plat[400];
     if (p) {
-        char os[80], rel[112], mach[80], ipc[48];
+        char os[80], rel[112], mach[80], ipc[48], virt[160], vpart[200] = "";
         tel_json_str(os, sizeof os, p->os);
         tel_json_str(rel, sizeof rel, p->release);
         tel_json_str(mach, sizeof mach, p->machine);
         tel_json_str(ipc, sizeof ipc, p->ipc);
+        if (p->virt[0]) {
+            tel_json_str(virt, sizeof virt, p->virt);
+            snprintf(vpart, sizeof vpart, ",\"virt\":%s", virt);
+        }
         snprintf(plat, sizeof plat,
                  "{\"os\":%s,\"release\":%s,\"machine\":%s,\"ipc\":%s,\"sched\":\"%s\","
-                 "\"prio\":%d,\"timers\":%d}",
-                 os, rel, mach, ipc, p->rt ? "SCHED_FIFO" : "default", p->prio, p->timers);
+                 "\"prio\":%d,\"timers\":%d%s}",
+                 os, rel, mach, ipc, p->rt ? "SCHED_FIFO" : "default", p->prio, p->timers, vpart);
     } else {
         snprintf(plat, sizeof plat, "null");
     }

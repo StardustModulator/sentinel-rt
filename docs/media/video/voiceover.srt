@@ -47,19 +47,18 @@ If the arm doesn't confirm
 in time, it escalates.
 
 11
-00:00:50,400 --> 00:00:54,708
-[QNX take only] This is QNX 8.0
-in QEMU. Live, not a replay:
+00:00:50,400 --> 00:00:53,590
+This is QNX 8.0 in an
+emulated QEMU VM, no KVM.
 
 12
-00:00:54,708 --> 00:00:58,082
-the dashboard is fed by
-the target's telemetry,
+00:00:53,590 --> 00:00:58,681
+The dashboard replays telemetry recorded
+from the target during a live run,
 
 13
-00:00:58,082 --> 00:01:01,600
-and the platform strip
-says what it's running on.
+00:00:58,681 --> 00:01:01,600
+and the platform strip says what it ran on.
 
 14
 00:01:02,400 --> 00:01:07,187
@@ -114,45 +113,50 @@ the supervisor still runs on time.
 And any shell is an emergency stop button.
 
 25
-00:01:55,400 --> 00:02:02,738
-Safety is about the worst case, not the
-average. Over 500 injected stalls on QNX in an emulated VM,
+00:01:55,400 --> 00:01:59,454
+Safety is about the worst
+case, not the average.
 
 26
-00:02:02,738 --> 00:02:09,533
+00:01:59,454 --> 00:02:03,677
+Over 500 injected stalls
+on QNX in an emulated VM,
+
+27
+00:02:03,677 --> 00:02:10,012
 the worst reaction was 2,152 microseconds.
 On a general-purpose Linux host,
 
-27
-00:02:09,533 --> 00:02:16,600
+28
+00:02:10,012 --> 00:02:16,600
 the median looks similar, but under load
 the tail stretches into milliseconds.
 
-28
+29
 00:02:17,400 --> 00:02:22,344
 Teleoperated surgery and assistive
 robots need exactly this: isolation,
 
-29
+30
 00:02:22,344 --> 00:02:26,244
 deterministic scheduling, and
 reactions you can measure.
 
-30
+31
 00:02:26,244 --> 00:02:30,283
 Sentinel-RT is a research
 prototype, not a medical device.
 
-31
+32
 00:02:30,283 --> 00:02:34,600
 Eleven fault scenarios are
 scripted, and every one is checked.
 
-32
+33
 00:02:35,400 --> 00:02:37,889
 The code is open source,
 
-33
+34
 00:02:37,889 --> 00:02:46,600
 and the codelab teaches you to build this
 watchdog yourself on QNX 8.0. Links below.

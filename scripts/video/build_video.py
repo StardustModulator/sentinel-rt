@@ -1,13 +1,23 @@
 #!/usr/bin/env python3
 """Build the silent Sentinel-RT demo video (docs/media/video/) from repo assets.
 
-Everything on screen comes from this repository or from a run of its Linux
-host build. There is no QNX footage: every dashboard shot is a replay of the
+Everything on screen comes from this repository or from a run of it.
+
+Host mode (default): no QNX footage. Every dashboard shot is a replay of the
 recorded Linux-host sample and carries "Linux host replay - QNX re-record
 pending"; terminal cards are real Linux-host transcripts and are labelled so.
 
+QNX mode (--qnx-live DIR [--qnx-run DIR]): shots 4-9 come from a LIVE run on the
+QNX 8.0 target (scripts/video/capture-qnx-live.sh, see qnx_mode.py): terminal cards
+are the real output of the commands on the target, dashboard frames replay the
+telemetry recorded during that run, and every shot is labelled with how the
+target was hosted (QEMU, emulated, no KVM). Shot 10 adds the QNX benchmark and
+shot 11 the QNX scenario results. Nothing is synthesised.
+
     python3 scripts/video/build_video.py --work /tmp/srtfin/video/work \
         --term TERM_DIR --bench BENCH_DIR [--jobs 8] [--out docs/media/video]
+    python3 scripts/video/build_video.py --qnx-live docs/media/video/qnx-live \
+        --qnx-run docs/qnx-run --bench docs/media/video/bench-host
 
 TERM_DIR: transcripts from scripts/video/capture-host-terminal.sh
 BENCH_DIR: latency-linux.csv and latency-linux_hog2_45.csv from bench/run-bench.sh
@@ -37,6 +47,29 @@ W, H, FPS = 1920, 1080, 30
 DASH_FPS = 30            # captured dashboard frames per second
 REPO_URL = os.environ.get("REPO_URL", "github.com/StardustModulator/sentinel-rt")
 HONEST = "Linux host replay · QNX re-record pending"
+Q = None   # QNX mode: set in main() from qnx_mode.setup() (sample, vm, pill, dash keyframes, ...)
+
+
+def honest():
+    return Q["pill"] if Q else HONEST
+
+
+def sample_path():
+    return Q["sample"] if Q else SAMPLE
+
+
+def dash_map():
+    return Q["dash"] if Q else DASH
+
+
+def caption(shot):
+    return CAPTIONS_QNX[shot] if Q else CAPTIONS[shot]
+
+
+def TERMHEAD():
+    if Q:
+        return "QNX 8.0 &nbsp;·&nbsp; /dev/sentinel &nbsp;·&nbsp; " + html.escape(Q["vm"])
+    return "Linux host terminal &nbsp;·&nbsp; device shim: dev/sentinel"
 
 # ---------------------------------------------------------------- shot plan
 # (id, duration s). Sum = 167 s = 2:47, matching docs/video/SCRIPT.md.
@@ -48,7 +81,7 @@ VO = {
     1: "A surgeon steers a robot arm over a network. The link drops. For the next fraction of a second, the arm keeps doing the last thing it heard.",
     2: "Sentinel-RT is a safety supervisor for teleoperated arms, built on QNX 8.0. It is a separate, highest-priority process that watches every link, and moves the arm to a safe state within a bounded, measured time.",
     3: "Every component sends heartbeat pulses. Each one re-arms a kernel timer whose expiry arrives as a message, in the same loop. Commands to the arm are pulses too, so the supervisor can never block on the thing it supervises. If the arm doesn't confirm in time, it escalates.",
-    4: "This is QNX 8.0 in QEMU. Live, not a replay: the dashboard is fed by the target's telemetry, and the platform strip says what it's running on.",
+    4: "This is QNX 8.0 in an emulated QEMU VM, no KVM. The dashboard replays telemetry recorded from the target during a live run, and the platform strip says what it ran on.",
     5: "The safety interface is a resource manager: cat it for status. Now I cut the operator link for 300 milliseconds. Degraded at 25, hold at 50, and back by itself.",
     6: "Harder: the controller's command thread hangs, while its heartbeat still looks healthy. The command isn't acknowledged within ten milliseconds, so the sentinel latches E-stop, asserts the brake line, and kills the controller.",
     7: "Reset is a write to the device. Now I kill the controller outright. Its deadline passes, safe stop, and it stays latched until an operator resets it.",
@@ -77,6 +110,16 @@ CAPTIONS = {
     7: "reset, then the controller is killed → SAFE_STOP, latched across the restart (Linux host deadline 150 ms; QNX 25 ms)",
     8: "CPU hog storm. Linux host without root: no SCHED_FIFO, so the hog runs at normal priority; the priority story needs the QNX take",
     9: "echo estop → ESTOP: operator (Linux host: the sentinel-dev FIFO shim stands in for /dev/sentinel)",
+}
+
+
+CAPTIONS_QNX = {
+    4: "QNX 8.0 in QEMU (emulated, no KVM), run live. The dashboard replays the telemetry recorded during that run; its platform strip is what the target itself reports.",
+    5: "faultinj stall 300 → DEGRADED at 25 ms, HOLD at the 50 ms deadline, RUN again (QNX 8.0, emulated; slowed down)",
+    6: "Wedged controller → ESTOP: arm_no_ack within ~11 ms, brake line asserted, armsim killed (QNX 8.0, emulated; slowed down)",
+    7: "reset through /dev/sentinel; then the controller is killed → SAFE_STOP at its 25 ms deadline, latched across the restart (QNX 8.0, emulated)",
+    8: "CPU hog: 4 threads at SCHED_FIFO 55, one per vCPU. The controller starves → ESTOP. The dashboard runs at priority 10, so it freezes until the hog ends; the supervisor does not (QNX 8.0, emulated)",
+    9: "echo estop > /dev/sentinel → ESTOP: operator, through the real /dev/sentinel resource manager (QNX 8.0, emulated; slowed down)",
 }
 
 
@@ -239,7 +282,13 @@ def title_page():
     return page(body)
 
 
-def scenarios_page(summary_line):
+def scen_footer(summary_line):
+    if Q:
+        return '<span class="pill">%s</span>&nbsp; %s' % (html.escape(Q["vm"]), html.escape(summary_line))
+    return '<span class="pill">Linux host</span>&nbsp; %s &nbsp;·&nbsp; QNX 8.0 run pending' % html.escape(summary_line)
+
+
+def scenarios_page(summary_line, results=None):
     rows = []
     import re
     for line in open(os.path.join(ROOT, "scenarios/README.md"), encoding="utf-8"):
@@ -248,12 +297,14 @@ def scenarios_page(summary_line):
             name = re.sub(r"`", "", m.group(2).strip())
             rows.append((m.group(1), name))
     items = "".join('<div style="display:flex;align-items:baseline;gap:22px;padding:9px 0;border-bottom:1px solid #393939">'
-                    '<span style="color:#A4B5A2;font-size:30px">✓</span><span class="mono" style="color:#878787;font-size:24px">%s</span>'
-                    '<span style="font-size:29px">%s</span></div>' % (n, html.escape(t)) for n, t in rows)
+                    '<span style="color:%s;font-size:30px">%s</span><span class="mono" style="color:#878787;font-size:24px">%s</span>'
+                    '<span style="font-size:29px">%s</span></div>'
+                    % ("#E8826C" if results and not results.get(n, True) else "#A4B5A2",
+                       "✗" if results and not results.get(n, True) else "✓", n, html.escape(t)) for n, t in rows)
     body = """<div style="position:absolute;left:60px;top:48px"><div class="eyebrow">scenarios/README.md</div>
 <div class="serif" style="font-size:64px;margin-top:6px">Eleven fault scenarios, every one checked</div></div>
 <div style="position:absolute;left:160px;right:160px;top:220px">%s</div>
-<div class="cap" style="font-size:26px;bottom:40px"><span class="pill">Linux host</span>&nbsp; %s &nbsp;·&nbsp; QNX 8.0 run pending</div>""" % (items, html.escape(summary_line))
+<div class="cap" style="font-size:26px;bottom:40px">%s</div>""" % (items, scen_footer(summary_line))
     return page(body), len(rows)
 
 
@@ -268,9 +319,9 @@ def end_page():
 
 
 def label_page():
-    w, h = 620, 46
+    w, h = (int(len(honest()) * 13.8 + 50), 46)
     body = ('<div class="pill" style="position:absolute;left:0;top:0;width:%dpx;height:%dpx;box-sizing:border-box;'
-            'text-align:center;line-height:30px;font-size:19px">%s</div>' % (w, h, HONEST))
+            'text-align:center;line-height:30px;font-size:19px">%s</div>' % (w, h, honest()))
     return page(body, "body{background:#2B2620}", w, h), w, h
 
 
@@ -300,13 +351,13 @@ def term_page(shot, lines, typing=None, cursor=True):
  <span class="serif" style="font-size:46px">Sentinel-RT</span><span class="eyebrow" style="font-size:18px">shot %d</span></div>
 <div style="position:absolute;left:%dpx;top:%dpx"><span class="pill">%s</span></div>
 <div style="position:absolute;left:32px;top:110px;width:%dpx;height:930px;background:#121212;border:1.5px solid #393939;border-radius:12px;overflow:hidden">
- <div class="mono" style="height:40px;line-height:40px;padding:0 18px;background:#262626;color:#A1A1A1;font-size:16px;letter-spacing:.04em">
-  Linux host terminal &nbsp;·&nbsp; device shim: dev/sentinel</div>
+ <div class="mono" style="height:40px;line-height:40px;padding:0 18px;background:#262626;color:#A1A1A1;font-size:16px;letter-spacing:.04em;white-space:nowrap;overflow:hidden">
+  %s</div>
  <div style="position:absolute;left:0;right:0;bottom:0;top:40px;display:flex;flex-direction:column;justify-content:flex-end;padding:16px 18px">
  <pre class="mono" style="margin:0;font-size:16.5px;line-height:1.42;white-space:pre-wrap;word-break:break-word">%s</pre></div></div>
 <div style="position:absolute;left:%dpx;top:%dpx;width:%dpx;height:%dpx;background:#000"></div>
 <div style="position:absolute;left:%dpx;top:%dpx;width:%dpx;font-size:25px;line-height:1.4;color:#DCDBD7">%s</div>
-""" % (shot, DX, 104, HONEST, TERM_W, text, DX, DY, DW, DH, DX, DY + DH + 30, DW, html.escape(CAPTIONS[shot]))
+""" % (shot, DX, 104, honest(), TERM_W, TERMHEAD(), text, DX, DY, DW, DH, DX, DY + DH + 30, DW, html.escape(caption(shot)))
     return page(body)
 
 
@@ -357,7 +408,7 @@ def interp(kf, u):
 
 def dash_times(shot, dur):
     n = int(round(dur * DASH_FPS))
-    return [round(interp(DASH[shot], k / DASH_FPS), 3) for k in range(n)]
+    return [round(interp(dash_map()[shot], k / DASH_FPS), 3) for k in range(n)]
 
 
 def capture_dash(times, outdir, jobs):
@@ -385,7 +436,7 @@ def capture_dash(times, outdir, jobs):
     jobs_l = []
     for t in todo:
         tel = viz.Telemetry()
-        rp = viz.Replay(tel, SAMPLE, 1.0, t, False)
+        rp = viz.Replay(tel, sample_path(), 1.0, t, False)
         rp.run()                                         # --replay-at: ingests up to t, then holds
         snap = tel.snapshot()
         snap["udp_port"] = None
@@ -411,7 +462,7 @@ def pct(xs, p):
     return s[k]
 
 
-def hist_svg(xs, w=700, h=330, color="#8291E2"):
+def hist_svg(xs, w=700, h=330, color="#8291E2", bound_us=10000.0, bound_label="host bound 10 ms"):
     lo, hi = 1.0, 5.0       # log10 us: 10 us .. 100 ms
     nb = 32
     bins = [0] * nb
@@ -435,9 +486,9 @@ def hist_svg(xs, w=700, h=330, color="#8291E2"):
         s.append('<rect x="%.1f" y="%.1f" width="%.1f" height="%.1f" rx="3" fill="%s"/>'
                  % (pl + i * bw + 1, pt + ph - bh, bw - 2, bh, color))
     # 10 ms: the strict profile's host check bound
-    xb = pl + (4 - lo) / (hi - lo) * pw
+    xb = pl + (math.log10(bound_us) - lo) / (hi - lo) * pw
     s.append('<line x1="%.1f" y1="%d" x2="%.1f" y2="%d" stroke="#E8A33A" stroke-width="2" stroke-dasharray="6 5"/>' % (xb, pt, xb, pt + ph))
-    s.append('<text x="%.1f" y="%d" fill="#E8A33A" font-size="16" text-anchor="end">host bound 10 ms</text>' % (xb - 8, pt + 16))
+    s.append('<text x="%.1f" y="%d" fill="#E8A33A" font-size="16" text-anchor="end">%s</text>' % (xb - 8, pt + 16, bound_label))
     s.append('<line x1="%d" y1="%d" x2="%d" y2="%d" stroke="#6D6D6D" stroke-width="1.5"/>' % (pl, pt + ph, pl + pw, pt + ph))
     s.append("</svg>")
     return "".join(s)
@@ -531,13 +582,22 @@ def seq_video(items, out, dur):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--work", default="/tmp/srtfin/video/work")
-    ap.add_argument("--term", required=True)
+    ap.add_argument("--term", default="")
     ap.add_argument("--bench", required=True)
+    ap.add_argument("--qnx-live", default="", help="QNX mode: capture-qnx-live.sh output dir")
+    ap.add_argument("--qnx-run", default="", help="QNX mode: the qnx-capture.sh results (docs/qnx-run)")
     ap.add_argument("--scenarios-summary", default="")
     ap.add_argument("--out", default=os.path.join(ROOT, "docs/media/video"))
     ap.add_argument("--media", default=os.path.join(ROOT, "docs/media"))
     ap.add_argument("--jobs", type=int, default=8)
     a = ap.parse_args()
+    global Q
+    if a.qnx_live:
+        import qnx_mode
+        Q = qnx_mode.setup(a)
+        log("QNX mode: %s, %s" % (Q["vm"], Q["sample"]))
+    elif not a.term:
+        ap.error("--term is required (or --qnx-live)")
     T0 = time.time()
     global BROWSER
     with cdp.Browser(tabs=a.jobs, log=log) as BROWSER:
@@ -580,7 +640,12 @@ def build(a, T0):
     write(C("disclaimer.html"), disclaimer_page())
     jobs.append((url(C("disclaimer.html")) + "?t=12&mode=dim", P("disclaimer.png")))
     summary = a.scenarios_summary or "11 passed, 0 failed (strict profile)"
-    sp, nscn = scenarios_page(summary)
+    results = None
+    if Q:
+        import qnx_mode
+        results, qline = qnx_mode.scenario_results(Q["run"])
+        summary = "QNX: %s · Linux host: %s" % (qline, summary)
+    sp, nscn = scenarios_page(summary, results)
     write(C("scenarios.html"), sp)
     jobs.append((url(C("scenarios.html")), P("scenarios.png")))
     write(C("end.html"), end_page())
@@ -595,19 +660,37 @@ def build(a, T0):
     meta_path = os.path.join(a.bench, "META")
     meta = open(meta_path).read().strip() if os.path.exists(meta_path) else "Linux host"
     for i, show in enumerate((False, True)):
-        write(C("bench%d.html" % i), bench_page(idle, hog, meta, show))
+        if Q:
+            import qnx_mode
+            qi = load_lat(os.path.join(Q["run"], "bench", "latency-qnx.csv"))
+            qh = load_lat(os.path.join(Q["run"], "bench", "latency-qnx_hog2_45.csv"))
+            qmeta = ("QNX 8.0 numbers: %s (captured by scripts/qnx-capture.sh, docs/qnx-run/). Timer and scheduling jitter of an emulated VM is "
+                     "larger than real hardware or KVM; the dashed line is the 1.1 ms claim of the codelab. Linux: %s" % (Q["vm"], meta))
+            write(C("bench%d.html" % i), qnx_mode.bench_page(sys.modules[__name__], qi, qh, idle, hog, qmeta, Q["vm"], show))
+        else:
+            write(C("bench%d.html" % i), bench_page(idle, hog, meta, show))
         jobs.append((url(C("bench%d.html" % i)), P("bench%d.png" % i)))
 
     # terminal states (shots 5-9)
-    T = lambda n: read_transcript(os.path.join(a.term, n))
-    cat = T("devsentinel-cat.txt")
-    term_plan = {
-        5: (cat + T("stall.txt"), [0.4, 5.0, 8.6]),
-        6: (T("wedge.txt"), [3.0, 7.6, 10.0, 12.0]),
-        7: (T("reset.txt") + T("kill.txt"), [0.2, 1.6, 3.0, 6.0, 8.6, 8.8]),
-        8: (T("hog.txt"), [0.0, 6.6]),
-        9: (T("estop.txt"), [0.0, 2.2]),
-    }
+    if Q:
+        T = lambda n: read_transcript(os.path.join(Q["live"], n))
+        term_plan = {
+            5: (T("shot5.txt"), [0.4, 5.0, 8.6]),
+            6: (T("shot6.txt"), [3.0, 7.6, 10.0, 12.0]),
+            7: (T("shot7.txt"), [0.2, 1.6, 3.0, 6.0, 8.6, 8.8]),
+            8: (T("shot8.txt"), [0.0, 6.6]),
+            9: (T("shot9.txt"), [0.0, 2.2]),
+        }
+    else:
+        T = lambda n: read_transcript(os.path.join(a.term, n))
+        cat = T("devsentinel-cat.txt")
+        term_plan = {
+            5: (cat + T("stall.txt"), [0.4, 5.0, 8.6]),
+            6: (T("wedge.txt"), [3.0, 7.6, 10.0, 12.0]),
+            7: (T("reset.txt") + T("kill.txt"), [0.2, 1.6, 3.0, 6.0, 8.6, 8.8]),
+            8: (T("hog.txt"), [0.0, 6.6]),
+            9: (T("estop.txt"), [0.0, 2.2]),
+        }
     term_states_all = {}
     for shot, (blocks, starts) in term_plan.items():
         if len(starts) != len(blocks):
@@ -620,18 +703,19 @@ def build(a, T0):
             jobs.append((url(hp), pp))
             lst.append((t, pp))
         term_states_all[shot] = lst
-    # stills for docs/media (host-labelled)
-    write(C("devsentinel-host.html"), term_still("cat dev/sentinel", cat[0][1], "devsentinel-host"))
-    write(C("sentinelctl-status-host.html"),
-          term_still("sentinelctl status", T("sentinelctl-status.txt")[0][1], "sentinelctl-status-host"))
-    jobs.append((url(C("devsentinel-host.html")), P("devsentinel-host.png")))
-    jobs.append((url(C("sentinelctl-status-host.html")), P("sentinelctl-status-host.png")))
+    # stills for docs/media (host-labelled; not made in QNX mode)
+    if not Q:
+      write(C("devsentinel-host.html"), term_still("cat dev/sentinel", cat[0][1], "devsentinel-host"))
+      write(C("sentinelctl-status-host.html"),
+            term_still("sentinelctl status", T("sentinelctl-status.txt")[0][1], "sentinelctl-status-host"))
+      jobs.append((url(C("devsentinel-host.html")), P("devsentinel-host.png")))
+      jobs.append((url(C("sentinelctl-status-host.html")), P("sentinelctl-status-host.png")))
     shoot_many(jobs, a.jobs)
 
     # ---------- 2. dashboard frames
     times = []
     for shot, dur in SHOTS:
-        if shot in DASH:
+        if shot in dash_map():
             times += dash_times(shot, dur)
     capture_dash(times, os.path.join(wk, "dash"), a.jobs)
     dpng = lambda t: os.path.join(wk, "dash", "%08.3f.png" % t)
@@ -670,12 +754,12 @@ def build(a, T0):
             # platform strip) and show the platform strip magnified below it.
             fc = ("[0:v]split=3[a][b][c];"
                   "[b]crop=1880:104:0:0[hdr];"
-                  "[c]crop=620:44:20:60,scale=1860:132:flags=lanczos,pad=1884:156:12:12:color=0xB08A45[zoom];"
+                  "[c]crop=%s:44:20:60,scale=1860:%d:flags=lanczos,pad=1884:%d:12:12:color=0xB08A45[zoom];"
                   "[a]drawbox=x=0:y=104:w=1920:h=976:color=black@0.62:t=fill:enable='gte(t,8)'[dim];"
                   "[dim][hdr]overlay=0:0:enable='gte(t,8)'[h1];"
                   "[h1][zoom]overlay=(W-w)/2:330:enable='gte(t,8.4)'[z];"
                   "[z][1:v]overlay=x='if(lt(t,8),650,(W-w)/2)':y='if(lt(t,8),12,505)'[o];"
-                  "[o]format=yuv420p")
+                  "[o]format=yuv420p") % ((620, 132, 156) if not Q else (700, 117, 141))
             ff(["-i", dv, "-i", P("label.png"), "-filter_complex", fc] + X264, out)
         else:
             sts = term_states_all[shot]
@@ -729,7 +813,7 @@ def build(a, T0):
     ff(["-ss", "66", "-t", "8", "-i", final, "-vf", vf + ",palettegen=max_colors=128:stats_mode=diff"], pal)
     ff(["-ss", "66", "-t", "8", "-i", final, "-i", pal, "-lavfi", vf + "[x];[x][1:v]paletteuse=dither=bayer:bayer_scale=4:diff_mode=rectangle"],
        os.path.join(a.out, "preview.gif"))
-    for n in ("devsentinel-host.png", "sentinelctl-status-host.png"):
+    for n in (() if Q else ("devsentinel-host.png", "sentinelctl-status-host.png")):
         shutil.copy(P(n), os.path.join(a.media, n))
     with open(os.path.join(a.out, "timings.json"), "w") as f:
         t = 0
@@ -781,7 +865,10 @@ def write_srt(path):
     k = 1
     for shot, d in SHOTS:
         text = VO[shot]
-        if shot == 4:   # this line describes the live QNX take; the current cut shows the host replay
+        if shot == 10 and Q:   # the numbers of the QNX benchmark, and where it ran
+            text = (text.replace("[N]", str(Q["bench_n"])).replace("[max]", "{:,.0f}".format(Q["bench_max"]))
+                    .replace("injected stalls on QNX,", "injected stalls on QNX in an emulated VM,"))
+        if shot == 4 and not Q:   # this line describes the live QNX take; the current cut shows the host replay
             text = "[QNX take only] " + text
         sents = re.split(r"(?<=[.:;?!,])\s+", text)
         cues, cur = [], ""
