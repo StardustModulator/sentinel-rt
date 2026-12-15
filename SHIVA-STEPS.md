@@ -12,6 +12,11 @@ no accounts, accept no licences, publish and submit nothing.
 > **Every QNX timing is from an emulated QEMU VM with no KVM** and the docs say so next to each
 > number; scenarios used the `ci` profile (strict output kept too). Still yours: f (optional
 > live re-record, **done 2026-12-12 by Sylvie, see step f**), g, h, i, j.
+>
+> **Update Tue Dec 15, 2026 (IST):** the repository is already **public** and GitHub detects the
+> **MIT licence** (step h, checked with `gh repo view`); only the About topics are not set yet
+> (optional). Left for you: **g** (voiceover), **i** (YouTube, then paste the URL into
+> `docs/devpost/SUBMISSION.md`), **j** (Devpost).
 
 **Hard deadline:** Devpost closes **Wed Dec 16, 12:30 AM IST** (Dec 15, 2:00 PM EST).
 **Our deadline:** submitted by **Tue Dec 15, 6:00 PM IST**.
@@ -179,6 +184,9 @@ Check: plays to the end, under 3:00 (`ffprobe sentinel-rt-demo.mp4`), no music.
 
 ## h. Repository public (by Mon Dec 14, 6:00 PM IST)
 
+**Visibility and licence: done** (public, MIT detected, checked 2026-12-15). Still open, optional: the
+About topics below.
+
 GitHub → the repository → Settings → General → Danger zone → **Change visibility → Public**.
 Then on the main page, About (gear icon): description "Bounded-time safety stops for
 teleoperated robot arms on QNX 8.0", topics `qnx`, `qnx8`, `rtos`, `real-time`, `robotics`,
@@ -210,6 +218,9 @@ page in a private window.
 ---
 
 ## If the licence or the SDP is not there in time
+
+> **No longer applies (Dec 15):** the QNX 8.0 build and run exist (`docs/qnx-run/`, emulated QEMU,
+> no KVM) and the docs report them. Kept for the record.
 
 The rules ask for a project **built for and running on QNX 8.0** (QEMU is fine) with proof in
 the repository and a video of it running on the target. Our host evidence does not meet that:
