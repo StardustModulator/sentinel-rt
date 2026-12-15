@@ -276,8 +276,13 @@ the supervisor.
   $ head -3 /dev/sentinel
   state: ESTOP
   cause: operator
+  $ ./bin/faultinj kill armsim
+  $ echo reset > /dev/sentinel || echo "(write refused, exit status $?: ...)"
+  (write refused, exit status 1: expected, the controller is not reporting)
   ```
-  (The `reset` refusal with `EBUSY` was not part of this capture and remains unverified on QNX.)
+  The sentinel log shows `operator RESET refused: the controller is not reporting / not reachable`.
+  The capture records the refused write (exit status 1), not the errno, so `EBUSY` itself is
+  not shown.
 - host: verified with the shim (`echo estop > /tmp/sentinel-rt-<ns>/dev/sentinel.ctl`,
   scenario 11: `ESTOP:operator` then `HOLD:operator` → `RUN`).
 
@@ -345,7 +350,7 @@ manager.
 
 - [x] Run the steps on a QEMU image and replace the **QNX: unverified** outputs with real
   captures (done 2026-12-12, emulated QEMU, no KVM; see [`docs/qnx-run/`](../qnx-run/)). Still
-  unverified on QNX: the step 5 hog reaction and the step 7 `reset` refusal.
+  unverified on QNX: the step 5 hog reaction (the hog did not trigger one in this run).
 - [ ] Repeat the measurements on real hardware (or at least QEMU with KVM).
 - [ ] Time each step with a first-time QNX user.
 - [ ] Render the visual ideas (Manim or SVG) and embed them per step.
