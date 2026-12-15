@@ -13,7 +13,7 @@
 - **Length:** 2:47, as cut (window 2:30 to 2:50; hard limit 3:00, rule: under 3 minutes).
 - **Voiceover budget:** about 150 words per minute. 2:47 of picture holds ~420 words; this
   script uses **366 words** of voiceover so the live segment has room to breathe.
-- **Voice:** Shiva, recorded in one take per segment (see [pre-flight](#pre-flight-for-shiva)).
+- **Voice:** the presenter, recorded in one take per segment (see [pre-flight](#pre-flight)).
 - **Music:** none. See the [rules](#no-third-party-music-or-marks).
 
 ## Sources on screen
@@ -46,7 +46,7 @@ Times are cumulative. Word counts are for the voiceover cell only.
 | 12 | 2:35–2:47 | End card: repository URL, codelab URL, "Built on QNX 8.0". | T | "The code is open source, and the codelab teaches you to build this watchdog yourself on QNX 8.0. Links below." | 20 | *github.com/StardustModulator/sentinel-rt · codelab: docs/codelab* |
 | | **2:47** | | | **Total** | **346** + intro lines below | |
 
-Shiva's own opening line (pre-flight) adds about 20 words, which is how the total reaches the
+The presenter's own opening line (pre-flight) adds about 20 words, which is how the total reaches the
 **366** budgeted above. If the cut runs long, shorten shot 11 first, then shot 3; never shorten
 the live segment below 50 seconds.
 
@@ -122,7 +122,7 @@ QNX benchmark by `scripts/qnx-fill-docs.py`.
 | 9 | `echo estop > /dev/sentinel` → ESTOP: operator | host shim (FIFO), not the real path |
 | 10 | QNX latency histogram + p50/p99/max | host: HOLD detect → ack p50 982.3 µs, p99 1393.6 µs, max 1539.5 µs; with 2 hogs max 6045.9 µs (200 stalls each, 2026-12-03) |
 
-## Pre-flight for Shiva
+## Pre-flight
 
 **Say in your own voice (about 20 words, before shot 2 or over the title card).** Introduce
 yourself and why you built it, in your own words. Prompts: who you are (one line); why
@@ -163,4 +163,4 @@ For a short teaser, or if the full edit is late. Built only from live QNX footag
 
 The fallback is not a substitute for the main submission video if the QNX recording does not
 exist: in that case the submission video must say plainly that the footage is a Linux-host
-simulation, and Shiva decides whether to submit.
+simulation, and the presenter decides whether to submit.

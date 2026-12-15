@@ -17,11 +17,10 @@ bad() { echo "  FAIL $1"; fails=$((fails + 1)); }
 check() { if eval "$2"; then ok "$1"; else bad "$1"; fi; }
 
 # ---- a copy of the docs --------------------------------------------------------
-mkdir -p "$T/root/docs/codelab/assets" "$T/root/docs/devpost" "$T/root/docs/video" "$T/root/docs/media/video"
+mkdir -p "$T/root/docs/codelab/assets" "$T/root/docs/video" "$T/root/docs/media/video"
 # the pre-fill docs (the real ones are filled once a real QNX capture exists)
 F=tests/fixtures/qnx-fill-docs
 cp "$F/CODELAB.md" "$T/root/docs/codelab/"
-cp "$F/SUBMISSION.md" "$T/root/docs/devpost/"
 cp "$F/SCRIPT.md" "$T/root/docs/video/"
 printf '1\n00:00:01,000 --> 00:00:04,000\nOver [N] stalls, worst [max] us.\n' >"$T/root/docs/media/video/voiceover.srt"
 before=$($FILL --check --root "$T/root" | tail -1 | cut -d' ' -f1)
@@ -81,26 +80,20 @@ check "pre-fill docs have open markers with ids" "[ \"$before\" -gt 10 ]"
 
 $FILL "$C" --root "$T/root" >"$T/out.txt"
 cat "$T/out.txt" | sed 's/^/       /'
-CL=$T/root/docs/codelab/CODELAB.md SU=$T/root/docs/devpost/SUBMISSION.md SC=$T/root/docs/video/SCRIPT.md
+CL=$T/root/docs/codelab/CODELAB.md SC=$T/root/docs/video/SCRIPT.md
 for id in codelab-uname codelab-minimal codelab-test-core codelab-test-ipc codelab-status codelab-stall \
           codelab-hog codelab-wedge codelab-devsentinel codelab-bench codelab-scene8 codelab-dashboard \
           codelab-snags codelab-banner; do
     check "$id filled" "! grep -q 'TODO-QNX\[$id\]' '$CL'"
 done
-for id in submission-numbers submission-accomplish submission-portability submission-evidence \
-          submission-status submission-tick-run submission-tick-proof submission-banner; do
-    check "$id filled" "! grep -q 'TODO-QNX\[$id\]' '$SU'"
-done
 check "script-bench-n / -max filled" "grep -q 'Over 7 injected stalls on QNX, the worst reaction was 4,321 microseconds' '$SC'"
 check "only the live re-record marker stays" \
     "[ \"\$($FILL --check --root '$T/root' | tail -1)\" = '1 open TODO-QNX marker(s)' ] && grep -q 'TODO-QNX\[script-live\]' '$SC'"
-check "a failed target step is reported" "grep -q 'steps that failed on the target: .hog. (exit 1' '$CL' && grep -q 'steps that failed on the target' '$SU'"
-check "notes are pasted next to the facts" "grep -q 'FAKE-TEST-CAPTURE: no portability fix needed' '$SU'"
+check "a failed target step is reported" "grep -q 'steps that failed on the target: .hog. (exit 1' '$CL'"
 check "every opening marker has its END (or neither)" \
-    "[ \$(grep -c 'TODO-QNX\[' '$CL') = \$(grep -c 'END-QNX\[' '$CL') ] && [ \$(grep -c 'TODO-QNX\[' '$SU') = \$(grep -c 'END-QNX\[' '$SU') ]"
+    "[ \$(grep -c 'TODO-QNX\[' '$CL') = \$(grep -c 'END-QNX\[' '$CL') ]"
 check "the host draft banner is gone from the codelab top" "! sed -n 1,12p '$CL' | grep -q 'Draft: host data'"
 check "QNX output pasted with its raw-file link" "grep -q 'FAKE-TEST-CAPTURE output of test_ipc' '$CL' && grep -q '(../qnx-run/test_ipc.txt)' '$CL'"
-check "a failed scenario is reported, not ticked" "grep -q '10/11 scenarios' '$SU' && grep -q '☐ (QNX run 2099-12-31' '$SU'"
 check "a failed claim is reported as not holding" "grep -q 'does not hold' '$CL'"
 check "srt numbers filled" "grep -q 'Over 7 stalls, worst 4,321 us' '$T/root/docs/media/video/voiceover.srt'"
 check "capture copied to docs/qnx-run" "[ -f '$T/root/docs/qnx-run/test_ipc.txt' ] && [ -f '$T/root/docs/qnx-run/bench/latency-fake.csv' ]"

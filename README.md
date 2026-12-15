@@ -176,11 +176,9 @@ files in [docs/qnx-run/](docs/qnx-run/); host numbers are labelled as the Linux 
 
 | Document | What |
 | --- | --- |
-| [SHIVA-STEPS.md](SHIVA-STEPS.md) | The steps that need a person, with times and do-by dates in IST; licence, SDP, QNX run and the QNX video re-record are done, voiceover, YouTube and the Devpost submission remain |
 | [docs/codelab/CODELAB.md](docs/codelab/CODELAB.md) | Codelab: *Build a deadline-guaranteed safety watchdog on QNX 8.0* (prerequisites, 8 steps, troubleshooting), with a standalone example in [docs/codelab/minimal/](docs/codelab/minimal/) |
 | [docs/video/SCRIPT.md](docs/video/SCRIPT.md) | Demo video script, recording checklist, what to re-record on QNX |
 | [docs/media/video/](docs/media/video/) | Silent cut of the demo video (shots 4 to 9 from a recorded run on the emulated QNX 8.0 VM, labelled), voiceover subtitles, how to rebuild it (`scripts/make-video-qnx.sh`) |
-| [docs/devpost/SUBMISSION.md](docs/devpost/SUBMISSION.md) | Devpost text field by field, QNX evidence, pre-submit checklist |
 | [docs/qnx-api-review.md](docs/qnx-api-review.md) | Every QNX call checked against the QNX 8.0 docs |
 
 ### The QNX run in three commands
