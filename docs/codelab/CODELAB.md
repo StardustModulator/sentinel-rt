@@ -46,8 +46,10 @@ Each step shows the output it expects in two forms:
   ([`src/common/sipc_linux.c`](../../src/common/sipc_linux.c)) that keeps the semantics the
   logic depends on, but not QNX's scheduling. It is how we test the logic, not a substitute for
   QNX.
-- **QNX 8.0 (to capture):** what you should see on the target. These blocks are marked as
-  drafts until the dry run on a clean QEMU image replaces them with real captures.
+- **QNX 8.0 target:** captured on 2026-12-12 04:42 UTC on QNX 8.0.0 x86pc in an emulated
+  QEMU VM (no KVM) by `scripts/qnx-capture.sh`; the raw files are in
+  [`docs/qnx-run/`](../qnx-run/). Timing from an emulated VM shows behaviour, not real-time
+  performance on hardware.
 
 ---
 

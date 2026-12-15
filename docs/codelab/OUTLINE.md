@@ -1,9 +1,12 @@
 # Codelab outline: Build a deadline-guaranteed safety watchdog on QNX 8.0
 
-**Status: outline / draft (2026-12-03).** Not yet run end to end on QNX: no QNX SDP was
-available while writing it. Each step marks its expected output as **host: verified** (copied
-from a real run on the Linux host build of this repo) or **QNX: unverified** (what we expect to
-see on the target; to be replaced with real captures during the Dec 10 dry run).
+**Status: outline (written 2026-12-03, QNX outputs updated from the 2026-12-12 run).** Each
+step marks its expected output as **host: verified** (copied from a real run on the Linux host
+build of this repo) or **QNX (emulated QEMU, no KVM)** (copied from the committed capture in
+[`docs/qnx-run/`](../qnx-run/): QNX 8.0.0 x86pc, captured 2026-12-12 04:42 UTC by
+`scripts/qnx-capture.sh`). The QNX numbers come from an emulated VM without KVM, not real
+hardware; they show behaviour, not real-time performance. The full codelab is
+[CODELAB.md](CODELAB.md).
 
 - **Audience:** C programmers who know POSIX threads and have never used QNX.
 - **Time:** 45–60 minutes.
@@ -48,7 +51,9 @@ ssh root@<ip> 'cd /data/home/root/sentinel-rt && ./bin/test_core'
 
 **Expected output.**
 - host: verified: `test_core: 24 tests, 565 checks, 0 failures` (the same unit tests, host build).
-- QNX: unverified: the same line from `./bin/test_core` on the target; `uname -a` shows QNX 8.0 x86_64.
+- QNX (emulated QEMU, no KVM): `test_core: 24 tests, 565 checks, 0 failures`
+  ([`test_core.txt`](../qnx-run/test_core.txt)); `uname -a` shows
+  `QNX noname 8.0.0 2026/10/30-09:10:05EDT x86pc x86_64` ([`uname.txt`](../qnx-run/uname.txt)).
 
 **Visual idea.** Two stacks side by side, "Linux host" and "QNX 8.0 guest". The same `.c` files
 flow down into two compilers, `gcc` and `qcc`, and land as two binaries. Then zoom into the
@@ -82,7 +87,12 @@ forever.
   5000 pulses to a hung server: 278 queued, 4722 EAGAIN, worst call 51.7 us
   test_ipc: 5 tests, 73 checks, 0 failures
   ```
-- QNX: unverified: the same test passes on the target; the pulse counts differ (kernel queue).
+- QNX (emulated QEMU, no KVM), [`test_ipc.txt`](../qnx-run/test_ipc.txt): the same test passes;
+  the pulse counts differ (kernel queue):
+  ```
+  5000 pulses to a hung server: 5000 queued, 0 EAGAIN, worst call 88.8 us
+  test_ipc: 5 tests, 73 checks, 0 failures
+  ```
 
 **Visual idea.** Three lanes: client, kernel, server. A message envelope leaves the client,
 whose lane turns grey and gets a label: "SEND-blocked". When the server picks it up, the label
@@ -111,7 +121,14 @@ sent from the control loop itself, so it proves the loop runs), `src/sentinel/se
   teleop_age_ms: 2.31
   ctrl_age_ms: 0.42
   ```
-- QNX: unverified: the same fields; `ctrl_age_ms` should stay below 1 ms.
+- QNX (emulated QEMU, no KVM), [`status.txt`](../qnx-run/status.txt):
+  ```
+  state: RUN
+  teleop_age_ms: 1.87
+  ctrl_age_ms: 1.08
+  ```
+  (`ctrl_age_ms` was 1.08 ms in this snapshot, slightly above the 1 ms we expected; the
+  same snapshot shows `arm_overruns: 1183` on the emulated VM.)
 
 **Visual idea.** Two metronomes: teleop ticking at 200 Hz, the controller at 1 kHz. Each tick
 sends a small dot along a wire into the sentinel, where a bar labelled "age" snaps back to
@@ -139,8 +156,15 @@ pure rule engine; `src/sentinel/sentinel_main.c` `arm_deadline`, main receive lo
   sentinel  DEGRADED -> HOLD  cause=teleop_stale value=50.01ms  cmd=HOLD ack in 837.5us timer_late=9.0us
   sentinel  HOLD -> RUN  cause=none value=0  cmd=RUN ack in 990.0us
   ```
-- QNX: unverified: the same sequence; `timer_late` should stay in the low microseconds even under
-  load (that is the claim to verify).
+- QNX (emulated QEMU, no KVM), [`stall.txt`](../qnx-run/stall.txt): the same sequence:
+  ```
+  sentinel  RUN -> DEGRADED  cause=teleop_stale value=25.74ms  cmd=SLOW ack in 1051.6us timer_late=741.5us
+  sentinel  DEGRADED -> HOLD  cause=teleop_stale value=50.67ms  cmd=HOLD ack in 2331.2us timer_late=671.5us
+  sentinel  HOLD -> RUN  cause=none value=0  cmd=RUN ack in 1821.1us
+  ```
+  `timer_late` was hundreds of microseconds here, not the low microseconds we hoped for. On an
+  emulated VM without KVM this is not evidence either way about QNX timer precision on
+  hardware; that claim remains unverified.
 
 **Visual idea.** A timeline with a heartbeat dot every 5 ms. Above each dot, a "deadline
 flag" planted 25 ms ahead. Each new dot pulls the flag forward. The dots stop and the flag
@@ -165,9 +189,11 @@ pulses arrive at the sentinel's 60); `qnx/README.md` priority table.
 
 **Expected output.** `faultinj hog --threads 2 --prio 55 --for 3000`: the controller is starved,
 the sentinel is not.
-- QNX: unverified: the sentinel reacts to the starved controller (`DEGRADED:ctrl_heartbeat`,
-  then `ESTOP:arm_no_ack` within ctrl_warn + ack deadline = 15 ms) while
-  `supervisor_loop_gap_max_ms` stays ≈ its 5 ms tick.
+- QNX (emulated QEMU, no KVM), [`hog.txt`](../qnx-run/hog.txt): in this run the hog did **not**
+  starve the controller enough to trigger a reaction: no sentinel log lines during the step, and
+  afterwards `state: RUN`, `escalations: 0`, `supervisor_loop_gap_max_ms: 0.0`,
+  `reaction_latency_us: n=1 p50=1225.8 p99=1225.8 max=1225.8`. The expected
+  `DEGRADED:ctrl_heartbeat` → `ESTOP:arm_no_ack` sequence is therefore still unverified on QNX.
 - host: verified for the non-RT contrast only (no `SCHED_FIFO` without root): the hog changes
   nothing that is latched. That is exactly the point: on a general-purpose OS you get no
   ordering guarantee.
@@ -204,7 +230,18 @@ header comment explains the design); `src/armsim/armsim.c` command pulse handlin
   ```
   and from the integration test: `armsim SIGSTOPped -> ESTOP (arm_no_ack) after 21.1 ms ...,
   worst status round trip meanwhile 0.41 ms`.
-- QNX: unverified: the same sequence with the QNX bound (keepalive 100 + ack 10 ms).
+- QNX (emulated QEMU, no KVM), [`wedge.txt`](../qnx-run/wedge.txt):
+  ```
+  sentinel  ESCALATION: armsim (pid 22077464) did not apply command #25 (RUN) within 11.0 ms: brake line asserted, armsim killed (SIGKILL)
+  sentinel  RUN -> ESTOP  cause=arm_no_ack value=11.03ms  cmd=STOP (last resort: brake line + kill) timer_late=1034.7us
+  state: ESTOP
+  cause: arm_no_ack
+  brake_line: ASSERTED
+  escalations: 1
+  ```
+  and from the integration test on the target ([`test_integration.txt`](../qnx-run/test_integration.txt)):
+  `armsim SIGSTOPped -> ESTOP (arm_no_ack) after 22.9 ms (bound ctrl_warn 20 + ack 20 ms), worst
+  status round trip meanwhile 1.61 ms`.
 
 **Visual idea.** Two designs side by side. Left: the sentinel hands armsim a sealed envelope
 and waits with its hand out; armsim freezes; the sentinel freezes with it (a padlock appears
@@ -227,17 +264,20 @@ the supervisor.
 `src/resmgr/devshim_linux.c` (the host stand-in: a status file and a FIFO).
 
 **Expected output.**
-- QNX: unverified:
+- QNX (emulated QEMU, no KVM), [`devsentinel.txt`](../qnx-run/devsentinel.txt):
   ```
-  # cat /dev/sentinel
+  $ ls -l /dev/sentinel
+  crw-rw-rw-  1 root root 0,   1 2026-12-12 04:42 /dev/sentinel
+  $ cat /dev/sentinel
   state: RUN
   cause: none
   ...
-  # echo estop > /dev/sentinel
-  # cat /dev/sentinel | head -1
+  $ echo estop > /dev/sentinel
+  $ head -3 /dev/sentinel
   state: ESTOP
-  # echo reset > /dev/sentinel      # refused (EBUSY) while a stop condition is active
+  cause: operator
   ```
+  (The `reset` refusal with `EBUSY` was not part of this capture and remains unverified on QNX.)
 - host: verified with the shim (`echo estop > /tmp/sentinel-rt-<ns>/dev/sentinel.ctl`,
   scenario 11: `ESTOP:operator` then `HOLD:operator` → `RUN`).
 
@@ -269,10 +309,21 @@ with its expected state sequence and bound, then the latency benchmark with and 
   HOLD: detect -> arm ack                50     1021.0     4985.0     4985.0
   HOLD: timer lateness                   50        8.3     6129.5     6129.5
   ```
-- QNX: unverified: the same tables from the target, with and without
-  `HOG_THREADS=2 HOG_PRIO=45`. The claim to verify: on QNX the **max** stays within about one
-  control period (1 ms) plus microseconds of timer lateness, while the Linux max reaches
-  milliseconds.
+- QNX (emulated QEMU, no KVM), scenarios: `ci` profile **10/11** passed (scenario 04 failed,
+  [`scenarios-summary.txt`](../qnx-run/scenarios-summary.txt)); `strict` profile **1/11** passed
+  (only 09, [`scenarios-strict-summary.txt`](../qnx-run/scenarios-strict-summary.txt)).
+  `N=500 bench/run-bench.sh` ([`bench.txt`](../qnx-run/bench.txt),
+  [`bench-hog.txt`](../qnx-run/bench-hog.txt)):
+  ```
+  metric (us)                             n        p50        p99        max
+  HOLD: detect -> arm ack (quiet)       500     1017.9     2071.2     2151.7
+  HOLD: timer lateness (quiet)          500      922.7     1125.6     1277.5
+  HOLD: detect -> arm ack (hog2@45)     500      990.6     1227.6     2046.1
+  HOLD: timer lateness (hog2@45)        500      889.2     1098.0     1272.4
+  ```
+  500 stalls each, 0 missed. The claim we set out to check (the **max** stays within about one
+  control period plus microseconds of timer lateness) **does not hold** in this emulated run:
+  max 2151.7 us quiet, 2046.1 us with the hogs. Real-hardware numbers are still to be measured.
 
 **Visual idea.** Two histograms grow live as stalls are injected: Linux on top, QNX below,
 same log-scale x axis. The bodies (p50) sit close together; the camera then pans right to the
@@ -292,8 +343,10 @@ manager.
 
 ## To do before publishing
 
-- [ ] Dry run every step on a clean QEMU image; replace each **QNX: unverified** output with a
-  real capture.
+- [x] Run the steps on a QEMU image and replace the **QNX: unverified** outputs with real
+  captures (done 2026-12-12, emulated QEMU, no KVM; see [`docs/qnx-run/`](../qnx-run/)). Still
+  unverified on QNX: the step 5 hog reaction and the step 7 `reset` refusal.
+- [ ] Repeat the measurements on real hardware (or at least QEMU with KVM).
 - [ ] Time each step with a first-time QNX user.
 - [ ] Render the visual ideas (Manim or SVG) and embed them per step.
 - [ ] Decide where it is hosted (repo `docs/codelab` and/or a docs site) for the Devpost
