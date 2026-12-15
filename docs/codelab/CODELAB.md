@@ -1250,7 +1250,7 @@ manager.
 | Port 8080 or 47000 already in use | `viz.py --http-port 8081 --udp-port 47001` and pass the same port to `sentinel --telemetry`. |
 | A strict scenario fails with a huge `supervisor_loop_gap_max_ms` on Linux | The whole host stalled (other load). Re-run on a quiet machine, or use `--profile ci`, which reports such runs as INCONCLUSIVE and retries once. |
 
-From the first QNX run (2026-12-12 04:42 UTC): `make TARGET=qnx` (`-Werror`) succeeded, 0 compiler warning(s); steps that failed on the target: `scenarios` (exit 1: == Sentinel-RT scenarios on QNX, profile ci (bin ./bin)), `scenarios-strict` (exit 1: == Sentinel-RT scenarios on QNX, profile strict (bin ./bin)) (`docs/qnx-run/MANIFEST`).
+From the first QNX run (2026-12-12 04:42 UTC): `make TARGET=qnx` (`-Werror`) succeeded with 0 compiler warnings. On the target every captured step passed except the two scenario runs (`docs/qnx-run/MANIFEST`): the `ci` profile passed 10/11 (scenario 04 failed) and the `strict` profile 1/11.
 
 Noted during that run:
 
