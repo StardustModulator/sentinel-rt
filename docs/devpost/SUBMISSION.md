@@ -78,7 +78,7 @@ profile, and over 200 injected stalls the detect → arm-ack latency was p50 982
 1.54 ms; with two CPU hogs the max grew to 6.05 ms while the median stayed at ~1 ms. That tail
 is what QNX is for.
 
-On **QNX 8.0** (QNX 8.0.0 x86pc, emulated QEMU, no KVM, captured 2026-12-12 04:42 UTC): 10/11 scenarios pass in the ci profile; over 500 injected stalls the detect → arm-ack latency was p50 1018 µs, p99 2071 µs, max 2152 µs; with two CPU hogs (500 stalls), p50 991 µs, p99 1228 µs, max 2046 µs. Raw outputs: `docs/qnx-run/`.
+On **QNX 8.0** (QNX 8.0.0 x86pc, emulated QEMU, no KVM, captured 2026-12-12 04:42 UTC): 10/11 scenarios pass in the ci profile (scenario 04, stall during approach, failed in this run) and 1/11 in the strict profile, whose tight windows the emulated VM misses; over 500 injected stalls the detect → arm-ack latency was p50 1018 µs, p99 2071 µs, max 2152 µs; with two CPU hogs (500 stalls), p50 991 µs, p99 1228 µs, max 2046 µs. Raw outputs: `docs/qnx-run/`.
 
 Research and education project. **Not a medical device**; not assessed against any medical
 device standard.
@@ -122,15 +122,14 @@ device standard.
 - **No QNX target in the first days.** We wrote the QNX paths against the docs, added a stub-
   header syntax check (`make qnx-check`), and kept every claim about QNX behaviour marked as
   unverified until it ran on the target.
-
-- **First QNX build and run.** The first real `qcc` build (QNX SDP 8.0, gcc 12.2.0, `gcc_ntox86_64`) needed one source fix: `src/resmgr/resmgr_qnx.c` must define `RESMGR_OCB_T` as `struct _iofunc_ocb` before `<sys/dispatch.h>` pulls in `<sys/resmgr.h>`, which otherwise makes it `void` (`ocb->offset` / `ocb->attr` did not compile). After that, `make TARGET=qnx` built clean with `-Werror`. The first target run found two shell portability bugs in `scenarios/run.sh`: QNX 8.0's ksh rejects an empty `"$@"` under `set -u` (now `${1+"$@"}`), and its `getconf` knows `NPROCESSORS_ONLN` but not `_NPROCESSORS_ONLN`, so the CPU hog storm used 2 threads on a 4-CPU target (now falls back to the unprefixed name). Scenario 10 now marks its optional DEGRADED / SAFE_STOP steps `/anyack`, because the starved controller cannot ack them. `make TARGET=qnx` (`-Werror`) succeeded, 0 compiler warning(s); steps that failed on the target: `scenarios` (exit 1: == Sentinel-RT scenarios on QNX, profile ci (bin ./bin)), `scenarios-strict` (exit 1: == Sentinel-RT scenarios on QNX, profile strict (bin ./bin)) (`docs/qnx-run/MANIFEST`).
+- **First QNX build and run.** The first real `qcc` build (QNX SDP 8.0, gcc 12.2.0, `gcc_ntox86_64`) needed one source fix: `src/resmgr/resmgr_qnx.c` must define `RESMGR_OCB_T` as `struct _iofunc_ocb` before `<sys/dispatch.h>` pulls in `<sys/resmgr.h>`, which otherwise makes it `void` (`ocb->offset` / `ocb->attr` did not compile). After that, `make TARGET=qnx` built clean with `-Werror`. The first target run found two shell portability bugs in `scenarios/run.sh`: QNX 8.0's ksh rejects an empty `"$@"` under `set -u` (now `${1+"$@"}`), and its `getconf` knows `NPROCESSORS_ONLN` but not `_NPROCESSORS_ONLN`, so the CPU hog storm used 2 threads on a 4-CPU target (now falls back to the unprefixed name). Scenario 10 now marks its optional DEGRADED / SAFE_STOP steps `/anyack`, because the starved controller cannot ack them. In the captured run, `make TARGET=qnx` (`-Werror`) succeeded with 0 compiler warnings and every step passed except the two scenario runs (`docs/qnx-run/MANIFEST`): the ci profile passed 10/11 (scenario 04 did not settle back to RUN in time; `docs/qnx-run/notes/snags.md` records that it passed in an earlier full run on the same VM image that day), and the strict profile passed 1/11 because the emulated VM (no KVM) misses its tight windows.
 
 ### Accomplishments that we're proud of
 
 - A stop path that provably never waits on the component it supervises, with a worst-case
   reaction that is a number we chose (keepalive + ack timeout), not "until something unblocks".
 - Faults as code: 11 scenarios with expected sequences and bounds that run unchanged on QNX and
-  Linux; on the host, 11/11 pass in the strict profile; on QNX 8.0 in QEMU (emulated QEMU, no KVM), 10/11 (ci profile).
+  Linux; on the host, 11/11 pass in the strict profile; on QNX 8.0 in QEMU (emulated QEMU, no KVM), 10/11 in the ci profile and 1/11 in the strict profile.
 - Honest instrumentation: the dashboard's platform strip comes from the supervisor's own
   telemetry, and replays are labelled SIMULATED REPLAY by the server.
 - A codelab that teaches the pattern from scratch on QNX 8.0, including a standalone watchdog
@@ -175,7 +174,7 @@ $ uname -a
 QNX noname 8.0.0 2026/10/30-09:10:05EDT x86pc x86_64
 ```
 
-Dashboard fed live by the target: `docs/qnx-run/dashboard-qnx-live.png`.
+Dashboard fed live by the target: `docs/qnx-run/dashboard-qnx-live.png`. Its platform strip reads `QNX 8.0.0 native` because it was captured before the dashboard learned the VM label; that VM was emulated QEMU, no KVM, like every QNX number here. The video's QNX shots show `QNX 8.0.0 · emulated QEMU, no KVM`.
 
 | QNX API | File | Function(s) | What for |
 | --- | --- | --- | --- |
@@ -250,7 +249,7 @@ Full steps: `qnx/README.md` and the codelab.
 
 | Field | Value |
 | --- | --- |
-| Repository | `https://github.com/StardustModulator/sentinel-rt` (currently **private**; must be public before submitting) |
+| Repository | `https://github.com/StardustModulator/sentinel-rt` (public; MIT licence) |
 | Video (YouTube, public) | `TODO: YouTube URL after upload` |
 | Codelab (bonus field) | `https://github.com/StardustModulator/sentinel-rt/blob/main/docs/codelab/CODELAB.md` |
 
@@ -293,9 +292,7 @@ have needed. The QNX evidence table above lists every file and function.
 
 ## Limitations (honest)
 
-> **Draft: host data, to be replaced with a QNX 8.0 run.**
-
-- **QNX status:** built with `qcc` (QNX SDP 8.0) and run on QNX 8.0.0 x86pc, emulated QEMU, no KVM on 2026-12-12 04:42 UTC: 6/6 test programs passed, 10/11 scenarios passed (ci profile). Raw outputs in `docs/qnx-run/`.
+- **QNX status:** built with `qcc` (QNX SDP 8.0) and run on QNX 8.0.0 x86pc, emulated QEMU, no KVM on 2026-12-12 04:42 UTC: 6/6 test programs passed, 10/11 scenarios passed in the ci profile (scenario 04 failed) and 1/11 in the strict profile. Raw outputs in `docs/qnx-run/`.
 - The arm is simulated (3-DOF PD controller); the brake / safe-torque-off line is a flag, not
   hardware. QEMU timing is not real-hardware timing.
 - **Not a medical device.** Research and education only; no compliance with IEC 62304,
@@ -313,17 +310,17 @@ have needed. The QNX evidence table above lists every file and function.
 
 | Rule (qnx.devpost.com, as read Dec 3) | Check | Status |
 | --- | --- | --- |
-| Project genuinely built for / running on QNX 8.0 (QEMU allowed) | `make TARGET=qnx` builds; scenarios run on the VM | ☐ (QNX run 2026-12-12: see docs/qnx-run/) |
+| Project genuinely built for / running on QNX 8.0 (QEMU allowed) | `make TARGET=qnx` builds; scenarios run on the VM | ☑ (QNX run 2026-12-12, emulated QEMU, no KVM: see docs/qnx-run/) |
 | Repo contains QNX build files **and proof**, not just a README mention | `Makefile` QNX target, `qnx/`; build log + screenshots from the VM committed | ☑ (`docs/qnx-run/`) |
-| Public GitHub repo | Visibility: public | ☐ (private today) |
-| OSI licence shown in the repo's About section | MIT, `LICENSE` present; About sidebar shows "MIT license" | ☐ |
+| Public GitHub repo | Visibility: public | ☑ (public, checked 2026-12-15) |
+| OSI licence shown in the repo's About section | MIT, `LICENSE` present; About sidebar shows "MIT license" | ☑ (GitHub detects MIT, checked 2026-12-15; Shiva: glance at the sidebar) |
 | Repo created during the submission period (Nov 2 – Dec 15) | created Dec 3 | ☑ |
 | Description names the QNX-specific files / functions | "QNX evidence" section above | ☑ (draft) |
 | Build / run instructions state QNX version, target, toolchain | "Build and run instructions" above | ☑ (draft) |
 | Demo video **under 3:00**, public on YouTube | `docs/video/SCRIPT.md` (target 2:47) | ☐ |
-| Video shows the project running on the target | shots 4–9 recorded live on the QNX VM | ☐ (Shiva: after the QNX re-record) |
+| Video shows the project running on the target | shots 4–9 recorded from a live run on the QNX VM (silent cut done 2026-12-12) | ☐ (Shiva: check the final cut with voiceover) |
 | No third-party trademarks or copyrighted music | no music; QNX named accurately only | ☐ (check the final cut) |
-| Codelab authored in the submission period, teaches a task on/for QNX 8.0, URL in the bonus field | `docs/codelab/CODELAB.md`, written Dec 3 onward | ☐ (after QNX dry run) |
+| Codelab authored in the submission period, teaches a task on/for QNX 8.0, URL in the bonus field | `docs/codelab/CODELAB.md`, written Dec 3 onward; QNX outputs filled from the 2026-12-12 run | ☐ (Shiva: final read) |
 | One category | Robotics & Medical | ☐ |
 | Submitted before **Dec 15, 2:00 PM EST = Dec 16, 12:30 AM IST** | target Dec 15, 6:00 PM IST | ☐ |
 
@@ -333,7 +330,8 @@ links open in a private browser window, video plays logged-out.
 ## Actions only Shiva can take
 
 Agents do not create accounts, accept licences, publish or submit anything. The exact steps,
-with time estimates and do-by times in IST, are in [`SHIVA-STEPS.md`](../../SHIVA-STEPS.md):
-licence and SDP install, QEMU image, `make TARGET=qnx`, `scripts/qnx-deploy.sh`,
-`scripts/qnx-fill-docs.py`, voiceover, repository public, YouTube, and the Devpost submission
-by **Tue Dec 15, 6:00 PM IST** (hard deadline Wed Dec 16, 12:30 AM IST = Dec 15, 2:00 PM EST).
+with time estimates and do-by times in IST, are in [`SHIVA-STEPS.md`](../../SHIVA-STEPS.md).
+Done: licence and SDP install, QEMU image, `make TARGET=qnx`, `scripts/qnx-deploy.sh`,
+`scripts/qnx-fill-docs.py`, the QNX video re-record, repository public. Left: voiceover,
+YouTube upload (paste the URL above), and the Devpost submission by **Tue Dec 15, 6:00 PM IST**
+(hard deadline Wed Dec 16, 12:30 AM IST = Dec 15, 2:00 PM EST).

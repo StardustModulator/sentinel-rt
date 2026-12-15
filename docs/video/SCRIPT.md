@@ -1,14 +1,14 @@
 # Demo video script: Sentinel-RT
 
-> **Silent cut exists; QNX footage does not yet.**
+> **Silent cut with QNX footage exists (2026-12-12); the voiceover does not yet.**
 > [`docs/media/video/sentinel-rt-demo-silent.mp4`](../media/video/sentinel-rt-demo-silent.mp4)
 > follows this script shot by shot with the timings below (2:47), built by
-> `scripts/make-video.sh`. Its live segment (shots 4 to 9) is a **Linux-host replay**, labelled
-> on screen "Linux host replay · QNX re-record pending", and shot 10 shows "QNX 8.0: pending"
-> next to the host histograms. The live segment and the QNX numbers **must** be recorded on
-> QNX 8.0 in QEMU before submitting: the official rules ask for footage of the project running
-> on its target and a video under 3 minutes. The voiceover lines, timed to the cut, are in
-> [`voiceover.srt`](../media/video/voiceover.srt).
+> `scripts/make-video-qnx.sh`. Shots 4 to 9 come from a live run on the QNX 8.0 VM (emulated
+> QEMU, no KVM, labelled on every frame; the dashboard replays that run's recorded telemetry and
+> says so), shot 10 puts the QNX histogram (N = 500) beside the Linux host's, and shot 11 shows
+> QNX 10/11 (`ci` profile; strict 1/11). See [what was recorded](#what-must-be-re-recorded-on-qnx)
+> and [`docs/media/video/README.md`](../media/video/README.md). The voiceover lines, timed to the
+> cut, are in [`voiceover.srt`](../media/video/voiceover.srt).
 
 - **Length:** 2:47, as cut (window 2:30 to 2:50; hard limit 3:00, rule: under 3 minutes).
 - **Voiceover budget:** about 150 words per minute. 2:47 of picture holds ~420 words; this
@@ -42,7 +42,7 @@ Times are cumulative. Word counts are for the voiceover cell only.
 | 8 | 1:41–1:50 | Q: `./bin/faultinj hog --threads 4 --prio 55 --for 1500` (one hog thread per vCPU; 2 threads on 4 vCPUs do not starve the controller). L: controller starved; sentinel reacts; supervisor loop gap stays near its tick. | Q + L | "A CPU hog above the controller, below the supervisor. The controller starves; the supervisor still runs on time." | 18 | *CPU hog at priority 55: the sentinel at 60 still on time* |
 | 9 | 1:50–1:55 | Q: `echo estop > /dev/sentinel`. L: ESTOP: operator. | Q + L | "And any shell is an emergency stop button." | 8 | *`echo estop > /dev/sentinel`* |
 | 10 | 1:55–2:17 | Benchmark: histogram of detect → ack latency on QNX, bound line, p50 / p99 / **max** numbers; then the Linux-host histogram beside it, labelled "Linux host, no RT". | D (from bench CSVs) | "Safety is about the worst case, not the average. Over 500 injected stalls on QNX in an emulated VM, the worst reaction was 2,152 microseconds. On a general-purpose Linux host, the median looks similar, but under load the tail stretches into milliseconds." | 38 | *Reaction latency: p50 · p99 · max (QNX 8.0 vs Linux host)* |
-| 11 | 2:17–2:35 | Text card over the arm diagram: "Research and education project. Not a medical device." Then the 11 scenarios list from `scenarios/README.md`, all ticked. | T, D | "Teleoperated surgery and assistive robots need exactly this: isolation, deterministic scheduling, and reactions you can measure. Sentinel-RT is a research prototype, not a medical device. Eleven fault scenarios are scripted, and every one is checked." | 35 | *Research / education only · not a medical device* |
+| 11 | 2:17–2:35 | Text card over the arm diagram: "Research and education project. Not a medical device." Then the 11 scenarios list from `scenarios/README.md` with the QNX results (scenario 04 shown failed), footer: QNX 10/11 (`ci` profile; strict 1/11) · Linux host 11/11 strict. | T, D | "Teleoperated surgery and assistive robots need exactly this: isolation, deterministic scheduling, and reactions you can measure. Sentinel-RT is a research prototype, not a medical device. Eleven fault scenarios are scripted, and every one is checked." | 35 | *Research / education only · not a medical device* |
 | 12 | 2:35–2:47 | End card: repository URL, codelab URL, "Built on QNX 8.0". | T | "The code is open source, and the codelab teaches you to build this watchdog yourself on QNX 8.0. Links below." | 20 | *github.com/StardustModulator/sentinel-rt · codelab: docs/codelab* |
 | | **2:47** | | | **Total** | **346** + intro lines below | |
 
@@ -122,7 +122,7 @@ QNX benchmark by `scripts/qnx-fill-docs.py`.
 | 5 | `cat /dev/sentinel` (real resource manager); stall → HOLD at the 50 ms deadline | host: `faultinj stall 300` gave DEGRADED at 25.02 ms, HOLD at 50.03 ms (2026-12-03) |
 | 6 | `faultinj wedge` → ESTOP `arm_no_ack`, ESCALATION log line | host: ESTOP after a 10.0 ms ack timeout, armsim killed (2026-12-03) |
 | 7 | `echo reset > /dev/sentinel`; `slay armsim` → SAFE_STOP at the 25 ms controller deadline | host scenario 07: SAFE_STOP at 150.2 ms (host deadline 150 ms) |
-| 8 | `faultinj hog --threads 2 --prio 55` as root → controller starved, sentinel on time | host cannot show it (no `SCHED_FIFO` without root) |
+| 8 | `faultinj hog --threads 4 --prio 55` as root (one thread per vCPU) → controller starved, sentinel on time | host cannot show it (no `SCHED_FIFO` without root) |
 | 9 | `echo estop > /dev/sentinel` → ESTOP: operator | host shim (FIFO), not the real path |
 | 10 | QNX latency histogram + p50/p99/max | host: HOLD detect → ack p50 982.3 µs, p99 1393.6 µs, max 1539.5 µs; with 2 hogs max 6045.9 µs (200 stalls each, 2026-12-03) |
 

@@ -2,7 +2,7 @@
 
 **A hard-real-time safety supervisor for teleoperated surgical and assistive robot arms, built on QNX 8.0.**
 
-> Status: in development for the QNX Global Hackathon (Robotics & Medical): host build and tests pass, first QNX target run pending (see [Status](#status)). Not a medical device. Research and education only.
+> Status: QNX Global Hackathon entry (Robotics & Medical). Built with `qcc` (QNX SDP 8.0) and run on QNX 8.0 in an emulated QEMU VM (no KVM): 6/6 test programs pass, 10/11 fault scenarios pass in the `ci` profile (1/11 in the `strict` profile); see [Status](#status). Not a medical device. Research and education only.
 
 ## The problem
 
@@ -112,7 +112,7 @@ qnx/deploy.sh <target-ip>  # scp to the target; see qnx/README.md for mkqnximage
 
 - QNX version: QNX SDP 8.0 (QNX OS 8.0)
 - Target: QEMU x86_64 image built with `mkqnximage --type=qemu --arch=x86_64`
-- Toolchain: `qcc` (GCC 12 based; unverified until the first build), `-Vgcc_ntox86_64`
+- Toolchain: `qcc` (gcc 12.2.0, `gcc_ntox86_64`; see [docs/qnx-run/qcc-version.txt](docs/qnx-run/qcc-version.txt)), `-Vgcc_ntox86_64`
 
 ## Dashboard
 
@@ -124,10 +124,13 @@ qnx/deploy.sh <target-ip>  # scp to the target; see qnx/README.md for mkqnximage
 sentinel's UDP telemetry and serves one screen:
 
 - **Platform strip**: what the sentinel reports about itself, never assumed. On this
-  machine it says `host: Linux shim` and labels the QNX mechanisms *shim-emulated*; on a
-  QNX target it would say `QNX <release> native`. Live counters show messages, heartbeat
-  pulses, `SIGEV_PULSE` timer pulses, deadline expiries, the ack deadline and acks, and
-  whether `/dev/sentinel` is in use.
+  machine it says `host: Linux shim` and labels the QNX mechanisms *shim-emulated*; on the
+  QNX target it says `QNX <release> native`, or, when the operator sets a VM label
+  (`SRT_VM_LABEL`), `QNX <release> · <label>` (`QNX 8.0.0 · emulated QEMU, no KVM` in the video).
+  The capture screenshot [docs/qnx-run/dashboard-qnx-live.png](docs/qnx-run/dashboard-qnx-live.png)
+  predates that label and reads `QNX 8.0.0 native`, although that VM was also emulated QEMU,
+  no KVM. Live counters show messages, heartbeat pulses, `SIGEV_PULSE` timer pulses,
+  deadline expiries, the ack deadline and acks, and whether `/dev/sentinel` is in use.
 - **Narration** from the scenario runner's marks: scenario, a plain-words caption of the
   current step, and the latest injected fault.
 - **Safety state**, arm top/side views with the vessel and its hold/warn margins (and, on
@@ -165,17 +168,18 @@ python3 host/viz/viz.py --replay-list FILE               # scenario/step/fault m
 
 ## Docs
 
-Final drafts, kept in the repository only (nothing has been posted or submitted). Their outputs
-and numbers come from the Linux host build until the QNX run is captured; each spot a QNX 8.0
-run fills is marked `<!-- TODO-QNX[id] -->` (`python3 scripts/qnx-fill-docs.py --check` lists
-them).
+Final drafts, kept in the repository only (nothing has been posted or submitted). QNX outputs
+and numbers come from the QNX 8.0 run captured 2026-12-12 on an emulated QEMU VM (no KVM), raw
+files in [docs/qnx-run/](docs/qnx-run/); host numbers are labelled as the Linux baseline.
+`scripts/qnx-fill-docs.py` pasted the captured outputs into the docs;
+`python3 scripts/qnx-fill-docs.py --check` reports 0 open `TODO-QNX` markers.
 
 | Document | What |
 | --- | --- |
-| [SHIVA-STEPS.md](SHIVA-STEPS.md) | The remaining steps that need a person (licence, SDP, QNX run, voiceover, publish, submit), with times and do-by dates in IST |
+| [SHIVA-STEPS.md](SHIVA-STEPS.md) | The steps that need a person, with times and do-by dates in IST; licence, SDP, QNX run and the QNX video re-record are done, voiceover, YouTube and the Devpost submission remain |
 | [docs/codelab/CODELAB.md](docs/codelab/CODELAB.md) | Codelab: *Build a deadline-guaranteed safety watchdog on QNX 8.0* (prerequisites, 8 steps, troubleshooting), with a standalone example in [docs/codelab/minimal/](docs/codelab/minimal/) |
 | [docs/video/SCRIPT.md](docs/video/SCRIPT.md) | Demo video script, recording checklist, what to re-record on QNX |
-| [docs/media/video/](docs/media/video/) | Silent cut of the demo video (Linux-host replay, labelled), voiceover subtitles, how to rebuild it (`scripts/make-video.sh`) |
+| [docs/media/video/](docs/media/video/) | Silent cut of the demo video (shots 4 to 9 from a recorded run on the emulated QNX 8.0 VM, labelled), voiceover subtitles, how to rebuild it (`scripts/make-video-qnx.sh`) |
 | [docs/devpost/SUBMISSION.md](docs/devpost/SUBMISSION.md) | Devpost text field by field, QNX evidence, pre-submit checklist |
 | [docs/qnx-api-review.md](docs/qnx-api-review.md) | Every QNX call checked against the QNX 8.0 docs |
 
@@ -192,17 +196,24 @@ need; `scripts/qnx-fill-docs.py` refuses any capture whose `uname -s` is not `QN
 
 ## Status
 
-As of 2026-12-11 (branch `finish-dec11`):
+As of 2026-12-15:
 
 - **Working on the Linux host, covered by `make test` and CI:** the rule engine and state
   machine, the IPC shim (with the QNX REPLY-blocked semantics), arm dynamics and kinematics,
   telemetry, a multi-process integration test, the dashboard (self-test and headless Chrome),
   and the doc filler against a fake capture. `scripts/demo-host.sh` runs all 11 fault
   scenarios (strict profile: 11/11 on a quiet host).
-- **Not yet built with `qcc` or run on QNX** (no licence / SDP yet). The QNX code paths are
-  written against the QNX 8.0 docs ([docs/qnx-api-review.md](docs/qnx-api-review.md)) and pass
-  `make qnx-check`, a syntax check against stub headers transcribed from those docs; that is
-  not a QNX build. The whole target run is one command once the SDP is installed (above).
+- **Built with `qcc` and run on QNX 8.0** (QNX 8.0.0 x86pc, **emulated QEMU, no KVM**,
+  captured 2026-12-12 04:42 UTC; raw outputs in [docs/qnx-run/](docs/qnx-run/)).
+  `make TARGET=qnx` builds with `-Werror` after one resource-manager fix. On the target:
+  6/6 test programs pass; 10/11 fault scenarios pass in the `ci` profile (scenario 04,
+  stall during approach, failed in that run); in the `strict` profile only 1/11 pass, because
+  the emulated VM misses the tight windows
+  ([scenarios-strict-summary.txt](docs/qnx-run/scenarios-strict-summary.txt)). Over 500
+  injected stalls, HOLD detect → arm-ack latency was p50 1018 µs, p99 2071 µs, max 2152 µs
+  ([bench.txt](docs/qnx-run/bench.txt)). QEMU timing is not real-hardware timing.
+- `make qnx-check` (a syntax check against stub headers transcribed from the QNX 8.0 docs,
+  [docs/qnx-api-review.md](docs/qnx-api-review.md)) still runs in CI, which has no QNX SDP.
 
 ## Licence
 
