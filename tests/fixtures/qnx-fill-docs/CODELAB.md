@@ -1192,4 +1192,4 @@ The SVGs above are the static versions. For the video and a future animated vers
   [`resmgr_attach`](https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.lib_ref/topic/r/resmgr_attach.html)
 - This repository: [`docs/qnx-api-review.md`](../qnx-api-review.md) (every QNX call checked
   against its doc page), [`qnx/README.md`](../../qnx/README.md),
-  [`scenarios/README.md`](../../scenarios/README.md), [outline](OUTLINE.md).
+  [`scenarios/README.md`](../../scenarios/README.md).

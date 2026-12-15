@@ -10,8 +10,7 @@ files scripts/qnx-deploy.sh adds (build-qnx.log, file-sentinel.txt, getip.txt,
 qcc-version.txt, dashboard-qnx-live.png). Optional hand-written notes, pasted as is
 next to the facts the capture gives: notes/portability.md, notes/snags.md.
 
-Markers look like this in docs/codelab/CODELAB.md, docs/devpost/SUBMISSION.md and
-docs/video/SCRIPT.md:
+Markers look like this in docs/codelab/CODELAB.md and docs/video/SCRIPT.md:
 
     <!-- TODO-QNX[codelab-test-ipc]: what is needed -->
     ...draft text / "Draft: host data" banner that the QNX output replaces...
@@ -33,7 +32,7 @@ import shutil
 import sys
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-DOCS = ["docs/codelab/CODELAB.md", "docs/devpost/SUBMISSION.md", "docs/video/SCRIPT.md"]
+DOCS = ["docs/codelab/CODELAB.md", "docs/video/SCRIPT.md"]
 SRT = "docs/media/video/voiceover.srt"
 RUN_DIR = "docs/qnx-run"
 FAKE_TAG = "FAKE-TEST-CAPTURE"
@@ -468,7 +467,7 @@ def main():
     for d, i, mid in left:
         print("still open: %s:%d  %s" % (d, i, mid))
     print("%d marker(s) left: they need a person at the target (e.g. re-recording the live video "
-          "shots, SHIVA-STEPS.md step f)" % len(left)
+          "shots)" % len(left)
           if left else "no TODO-QNX marker left")
     return 0
 
