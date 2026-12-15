@@ -9,8 +9,10 @@
  * a pulse is queued by the kernel and the sender keeps running, which is what
  * you want from "I am alive".
  *
- * Status: syntax-checked against stub headers (make qnx-check); not yet built
- * with qcc or run on a target.
+ * Status: syntax-checked against stub headers (make qnx-check). Built with qcc
+ * (-Wall -Wextra, docs/qnx-run/build-qnx.log) and run on QNX 8.0.0 x86pc in an
+ * emulated QEMU VM, no KVM, on 2026-12-12 (docs/qnx-run/minimal.txt).
+ * Not run on hardware.
  */
 #include <stdio.h>
 #include <stdlib.h>

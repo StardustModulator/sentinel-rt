@@ -13,8 +13,9 @@
  * heartbeat is late and we react. No polling, no sleeping, no signals.
  *
  * Status: written against the QNX SDP 8.0 C library reference and
- * syntax-checked (make qnx-check, stub headers). Not yet built with qcc or
- * run on a target.
+ * syntax-checked (make qnx-check, stub headers). Built with qcc (-Wall -Wextra,
+ * docs/qnx-run/build-qnx.log) and run on QNX 8.0.0 x86pc in an emulated QEMU
+ * VM, no KVM, on 2026-12-12 (docs/qnx-run/minimal.txt). Not run on hardware.
  */
 #include <errno.h>
 #include <pthread.h>
