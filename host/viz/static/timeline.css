@@ -1,5 +1,5 @@
 /* Fault timeline (/timeline). Colours and type: ../design/cobalt.css. */
-body.ft-page { height: auto; line-height: 1.6; }
+body.ft-page { height: auto; font-size: 1rem; line-height: 1.6; }
 .ft-page .top { flex-wrap: wrap; }
 .ft-page .replay-flag { margin-left: 0; }
 .ft-page .top > a { margin-left: auto; text-decoration: none; }

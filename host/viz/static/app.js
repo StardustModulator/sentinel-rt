@@ -53,11 +53,11 @@ function fmtCount(n) {
   if (n < 1e6) return (n / 1000).toFixed(n < 1e5 ? 1 : 0) + "k";
   return (n / 1e6).toFixed(1) + "M";
 }
-/* width of a chart label in the page's own font (Dune Rise is far wider than a
- * mono face, so a per-character guess would let labels run into each other) */
+/* width of a chart label in the page's own font, at the boldest weight a label
+ * uses, so labels can't run into each other */
 const measurer = document.createElement("canvas").getContext("2d");
 function textW(t, px) {
-  measurer.font = `${px}px "Dune Rise", "Geist Mono", monospace`;
+  measurer.font = `700 ${px}px "Roboto", "Geist Mono", sans-serif`;
   return measurer.measureText(t).width;
 }
 function restart(node, cls) { // re-trigger a CSS animation

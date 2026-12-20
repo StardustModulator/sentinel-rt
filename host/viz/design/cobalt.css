@@ -1,6 +1,6 @@
-/* Sentinel-RT's identity, loaded last: Dune Rise for all text and the Cobalt
- * family for every colour role, charts included. tokens.css stays a verbatim
- * copy; this file only re-points its roles.
+/* Sentinel-RT's identity, loaded last: Dune Rise for display text, Roboto for
+ * dense text, and the Cobalt family for every colour role, charts included.
+ * tokens.css stays a verbatim copy; this file only re-points its roles.
  *
  * One secondary accent, Ember, with one meaning: the arm is stopped (HOLD,
  * SAFE_STOP, ESTOP) or a bound was missed. Cobalt means it may move. States
@@ -9,12 +9,34 @@
  * Steps 100/500/900 are the palette's printed OKLCH stops, hex first as the
  * fallback; the other steps are its sampled hex scale.
  *
- * Geist Mono stays behind Dune Rise for glyphs it lacks (units, arrows), so
- * none of them disappears. */
+ * Roboto, then Geist Mono, stay behind Dune Rise for glyphs it lacks (units,
+ * arrows), so none of them disappears. Font URLs are relative: the video build
+ * (scripts/video/build_video.py) opens the dashboard from file://. */
 @font-face {
   font-family: "Dune Rise";
-  src: url("/static/Dune_Rise.woff2") format("woff2");
+  src: url("../static/Dune_Rise.woff2") format("woff2");
   font-weight: normal;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Roboto";
+  src: url("../static/Roboto-Regular.ttf") format("truetype");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Roboto";
+  src: url("../static/Roboto-Medium.ttf") format("truetype");
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Roboto";
+  src: url("../static/Roboto-Bold.ttf") format("truetype");
+  font-weight: 700;
   font-style: normal;
   font-display: swap;
 }
@@ -26,10 +48,9 @@
   --ember-200: #FFC0B1; --ember-400: #EA6E4C; --ember-600: #9F3400; --ember-700: #762700;
   --ember-900: #400600;
 
-  --font-ui: "Dune Rise", "Geist Mono", "Geist Mono Fallback", sans-serif;
-  --font-display: var(--font-ui);
-  --font-sans: var(--font-ui);
-  --font-mono: var(--font-ui);
+  --font-sans: "Roboto", "Geist Mono", "Geist Mono Fallback", sans-serif;
+  --font-mono: var(--font-sans);   /* metrics and tables: Roboto with tabular-nums */
+  --font-display: "Dune Rise", var(--font-sans);
   /* a wide face with a single cut: no tight or loose tracking, smaller display sizes */
   --tracking-display: 0;
   --tracking-heading: 0;
@@ -91,7 +112,12 @@
   }
 }
 
-html, body, body *, body *::before, body *::after { font-family: var(--font-ui) !important; font-synthesis: none; }
+html { font-synthesis: none; }   /* Dune Rise has one cut: no faux bold or italic */
+/* display text: headings, navigation, the replay flag, big statistics */
+h1, h2, .card-head h2, .eyebrow, .theme, .rf-main, .tile .v, .ft-facts dd { font-family: var(--font-display); }
+.tile .v { letter-spacing: 0; }
+.tile .v small { font-family: var(--font-sans); }
+button, select { font-family: var(--font-sans); }
 
 /* the only gradient: the header rule */
 .top { border-bottom: 4px solid var(--cobalt-500); border-image: linear-gradient(90deg, var(--cobalt-700), var(--cobalt-500), var(--cobalt-300)) 1; }

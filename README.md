@@ -164,6 +164,9 @@ python3 host/viz/viz.py --replay-list FILE               # scenario/step/fault m
   was not recorded as *unknown*. Rendered with [OpenUI](https://github.com/thesysdev/openui)
   from a fixed template (no model, no network). The bundle is committed; to rebuild it, run
   `npm ci && npm test && npm run build` in `host/viz/ui/` (Node 20.11 or later).
+  Inspect the strict Linux host replay on [desktop](docs/media/timeline.png) or
+  [mobile](docs/media/timeline-mobile.png), or watch the [scenario filter](docs/media/timeline.mp4).
+  This [preview](docs/media/timeline.gif) is separate from the historical QNX recording.
 - **`?kiosk=1`** is the recording layout: no theme button, footer or hover tips, no
   cursor, and the type scales with the window, so 1280x720 is the 1920x1080 composition.
   `?theme=light` switches theme. Motion (state flash, caption and fault entrances) is off

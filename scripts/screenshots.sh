@@ -60,3 +60,28 @@ shot "$OUT/state-hold.png" 16.6 1920 1080
 shot "$OUT/state-safe_stop.png" 23.5 1920 1080
 shot "$OUT/state-estop.png" 26.3 1920 1080
 shot "$OUT/dashboard-light.png" 35.3 1920 1080 "kiosk=1&theme=light"
+
+# The fault timeline (OpenUI), whole recording, at desktop and phone widths. Over
+# DevTools: headless Chrome's --window-size can't go as narrow as a phone.
+python3 host/viz/viz.py --demo-replay "$SAMPLE" --replay-at 35.3 --http-port "$PORT" >"$TMP/viz.log" 2>&1 &
+VIZ_PID=$!
+python3 - "$PORT" "$OUT" <<'EOF'
+import os, sys, time, urllib.request
+sys.path.insert(0, "scripts/video")
+import cdp
+port, out = sys.argv[1:]
+url = "http://127.0.0.1:%s/timeline" % port
+for attempt in range(50):
+    try:
+        urllib.request.urlopen(url, timeout=1).close()
+        break
+    except OSError:
+        time.sleep(0.1)
+else:
+    raise SystemExit("screenshots.sh: the fault timeline did not start")
+with cdp.Browser(tabs=1) as b:
+    b.shoot_many([(url, os.path.join(out, "timeline.png"), 1440, 900),
+                  (url, os.path.join(out, "timeline-mobile.png"), 390, 844)], settle=1.5)
+EOF
+stop_viz
+echo "   $OUT/timeline.png, $OUT/timeline-mobile.png"

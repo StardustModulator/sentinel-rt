@@ -1,6 +1,7 @@
 /* Sentinel-RT dashboard. Colour, type and space come from ../design/tokens.css
  * (roles only, never ramp steps); this file adds layout and the state mapping.
- * ../design/cobalt.css, loaded last, sets the Cobalt colours and Dune Rise.
+ * ../design/cobalt.css, loaded last, sets the Cobalt colours and the
+ * typefaces: Dune Rise for display text, Roboto for everything dense.
  *
  * Sizes are rem (16 px root) on an 8 px grid; the smallest text is 13 px
  * (--fs-min) so a 1080p capture stays readable. Kiosk mode (?kiosk=1) scales

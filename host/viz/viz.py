@@ -61,7 +61,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 STATIC_DIR = os.path.join(HERE, "static")
 DESIGN_DIR = os.path.join(HERE, "design")
 MIME = {".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8",
-        ".js": "text/javascript; charset=utf-8", ".woff2": "font/woff2",
+        ".js": "text/javascript; charset=utf-8", ".woff2": "font/woff2", ".ttf": "font/ttf",
         ".txt": "text/plain; charset=utf-8", ".md": "text/markdown; charset=utf-8"}
 
 # Log-spaced histogram bins: 1 us .. 100 ms, 5 bins per decade.  Values below
@@ -750,7 +750,7 @@ class Handler(BaseHTTPRequestHandler):
                 kiosk = full.endswith("index.html") and _flag(url.query, "kiosk")
                 body = render_page(body.decode("utf-8"), self.server.replay, kiosk).encode("utf-8")
             ext = os.path.splitext(full)[1].lower()
-            cache = "max-age=86400" if ext == ".woff2" else "no-cache"
+            cache = "max-age=86400" if ext in (".woff2", ".ttf") else "no-cache"
             self._send(200, body, MIME[ext], {"Cache-Control": cache})
         except (BrokenPipeError, ConnectionResetError):
             pass
@@ -1100,11 +1100,17 @@ def selftest():
             assert get(path)[0] == 200, path
         assert b"@openuidev/react-lang 1.3.1" in get("/static/timeline-LICENSES.txt")[2]
 
-        # Dune Rise and the Cobalt roles, with the font's licence
+        # Dune Rise, Roboto and the Cobalt roles, with the fonts' licences
         assert get("/static/Dune_Rise.woff2")[2][:4] == b"wOF2"
         assert b"SIL OPEN FONT LICENSE" in get("/static/License.txt")[2]
+        assert b"Apache License" in get("/static/Roboto-LICENSE.txt")[2]
         cobalt = get("/design/cobalt.css")[2]
-        assert b"/static/Dune_Rise.woff2" in cobalt and b"oklch(0.58 0.190 264)" in cobalt
+        # relative font URLs: the video build opens the dashboard from file://
+        assert b"../static/Dune_Rise.woff2" in cobalt and b"oklch(0.58 0.190 264)" in cobalt
+        for cut in ("Regular", "Medium", "Bold"):
+            assert b"../static/Roboto-%s.ttf" % cut.encode() in cobalt, cut
+            code, ctype, font = get("/static/Roboto-%s.ttf" % cut)
+            assert code == 200 and ctype == "font/ttf" and font[:4] == b"\x00\x01\x00\x00", cut
 
         # design tokens and every self-hosted font the stylesheet references
         code, ctype, tokens = get("/design/tokens.css")
