@@ -53,6 +53,13 @@ function fmtCount(n) {
   if (n < 1e6) return (n / 1000).toFixed(n < 1e5 ? 1 : 0) + "k";
   return (n / 1e6).toFixed(1) + "M";
 }
+/* width of a chart label in the page's own font, at the boldest weight a label
+ * uses, so labels can't run into each other */
+const measurer = document.createElement("canvas").getContext("2d");
+function textW(t, px) {
+  measurer.font = `700 ${px}px "Roboto", "Geist Mono", sans-serif`;
+  return measurer.measureText(t).width;
+}
 function restart(node, cls) { // re-trigger a CSS animation
   node.classList.remove(cls);
   void node.offsetWidth;
@@ -421,7 +428,7 @@ function renderTimeline(snap) {
     svg.setAttribute("aria-label", `Safety state over the last ${span} seconds, with fault injections marked`);
   }
   const x = (t) => Math.max(0, Math.min(Wt, ((t - (now - span)) / span) * Wt));
-  const charW = rp * 0.8125 * 0.62;
+  const width = (t) => textW(t, rp * 0.8125);
   for (let i = 0; i < hist.length; i++) {
     const [t0, s] = hist[i];
     const t1 = i + 1 < hist.length ? hist[i + 1][0] : now;
@@ -431,13 +438,15 @@ function renderTimeline(snap) {
     el("rect", { x: xa, y: y0, width: xb - xa, height: y1 - y0, rx: 4, fill: s === "ESTOP" ? "url(#hatch)" : stVar(s), class: "tl-seg" }, svg).appendChild(
       Object.assign(document.createElementNS(SVGNS, "title"), { textContent: `${NICE[s] || s}: ${(t1 - t0).toFixed(2)} s` }));
     const label = (NICE[s] || s).toUpperCase();
-    if (xb - xa > label.length * charW + 14) text(svg, label, { x: xa + 7, y: (y0 + y1) / 2 + rp * 0.3, class: "tl-label" });
+    if (xb - xa > width(label) + 14) text(svg, label, { x: xa + 7, y: (y0 + y1) / 2 + rp * 0.3, class: "tl-label" });
   }
   // marks; each label is cut to the room before the next mark of its lane
   const marks = (snap.marks || []).filter((m) => m.t >= now - span && m.t <= now + 0.5);
   const fit = (lab, room) => {
-    const n = Math.floor(room / charW);
-    return n >= lab.length ? lab : n >= 4 ? lab.slice(0, n - 1) + "…" : "";
+    if (width(lab) <= room) return lab;
+    let n = lab.length - 1;
+    while (n >= 3 && width(lab.slice(0, n) + "…") > room) n--;
+    return n >= 3 ? lab.slice(0, n) + "…" : "";
   };
   const scn = marks.filter((m) => m.kind === "scenario" && m.text);
   const flt = marks.filter((m) => m.kind === "fault" && m.inScn);
@@ -452,7 +461,7 @@ function renderTimeline(snap) {
     el("line", { x1: xm, y1: y0 - 2, x2: xm, y2: Ht - 1, class: "tl-fault" }, svg);
     const lab = fit("⚡ " + m.text.split(" --")[0], next - xm - 14);
     if (lab) {
-      el("rect", { x: xm, y: y1 + 3, width: lab.length * charW + 10, height: lane - 3, rx: 3, class: "tl-fault-flag" }, svg);
+      el("rect", { x: xm, y: y1 + 3, width: width(lab) + 10, height: lane - 3, rx: 3, class: "tl-fault-flag" }, svg);
       text(svg, lab, { x: xm + 5, y: Ht - 0.32 * lane, class: "tl-fault-text" });
     }
   });
@@ -461,6 +470,7 @@ function renderTimeline(snap) {
 
 /* ---------------- latency histogram ---------------- */
 let histKey = null;
+document.fonts.addEventListener("loadingdone", () => { histKey = null; }); // lay the labels out again
 function renderHist(lat, st) {
   const bb = $("hist-lat").getBoundingClientRect();
   const prof = st && st.profile;
@@ -484,10 +494,16 @@ function renderHist(lat, st) {
   // axis + decade ticks
   el("line", { x1: L, y1: Hh - B, x2: Wh - R, y2: Hh - B, class: "ax0" }, svg);
   const names = { 1: "1 µs", 10: "10 µs", 100: "100 µs", 1000: "1 ms", 10000: "10 ms", 100000: "100 ms" };
+  const px = rp * 0.8125;
+  const lastLabelX = x(1e5) - textW(names[1e5], px) - 6; // kept free for the last label
+  let freeX = 0;
   for (let d = 0; d <= 5; d++) {
-    const v = 10 ** d, xx = x(v);
+    const v = 10 ** d, xx = x(v), w = textW(names[v], px);
     el("line", { x1: xx, y1: T, x2: xx, y2: Hh - B, class: "ax" }, svg);
-    text(svg, names[v], { x: xx, y: Hh - 0.35 * rp, "text-anchor": d === 0 ? "start" : d === 5 ? "end" : "middle" });
+    const from = d === 0 ? xx : d === 5 ? xx - w : xx - w / 2;
+    if (d < 5 && (from < freeX || from + w > lastLabelX)) continue; // no room: the line stays
+    freeX = from + w + 6;
+    text(svg, names[v], { x: from, y: Hh - 0.35 * rp });
   }
   text(svg, cmax, { x: L - 6, y: T + 4, "text-anchor": "end" });
   text(svg, "0", { x: L - 6, y: Hh - B, "text-anchor": "end" });
@@ -525,7 +541,7 @@ function renderHist(lat, st) {
   const step = rp * 0.95;
   for (const [name, v] of qs) {
     const xx = x(v);
-    row = xx - lastX < rp * 2.6 ? row + 1 : 0;
+    row = xx - lastX < textW("max", px) + 10 ? row + 1 : 0;
     lastX = xx;
     el("line", { x1: xx, y1: T + row * step, x2: xx, y2: Hh - B, class: "qline" }, svg);
     text(svg, name, { x: xx + 4, y: T + 0.8 * rp + row * step, class: "qlabel" });
@@ -535,7 +551,7 @@ function renderHist(lat, st) {
     const xb = x(bound), cls = pass === false ? "fail" : "pass";
     el("line", { x1: xb, y1: 2, x2: xb, y2: Hh - B, class: "bound " + cls }, svg);
     const lab = `${prof ? prof.name + " " : ""}bound ${fmtUs(bound)}`;
-    const leftSide = xb > Wh - R - lab.length * rp * 0.52;
+    const leftSide = xb > Wh - R - textW(lab, px);
     text(svg, lab, { x: xb + (leftSide ? -5 : 5), y: rp * 0.95, "text-anchor": leftSide ? "end" : "start", class: "blabel " + cls });
   }
   const setTile = (id, us) => {

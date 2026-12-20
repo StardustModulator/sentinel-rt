@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en" data-md-color-scheme="slate" data-mode="live" data-kiosk="0">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- Everything comes from this server: the page can't reach anything else. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self'; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>Sentinel-RT · fault timeline</title>
+<link rel="stylesheet" href="/design/fonts.css">
+<link rel="stylesheet" href="/design/tokens.css">
+<link rel="stylesheet" href="/static/app.css">
+<link rel="stylesheet" href="/design/cobalt.css">
+<link rel="stylesheet" href="/static/timeline.css">
+</head>
+<body class="ft-page">
+<header class="top">
+  <div class="brand"><h1>Fault timeline</h1></div>
+  <div class="replay-flag" role="status">
+    <span class="rf-main">Simulated replay</span>
+    <span class="rf-sub">recorded telemetry, read-only</span>
+  </div>
+  <a class="theme" href="/">Dashboard</a>
+</header>
+<main id="timeline-root" class="ft-main">
+  <p class="ft-status">Loading the timeline. If this message stays, the page bundle is missing: run npm ci and npm run build in host/viz/ui, then reload.</p>
+</main>
+<footer class="foot">
+  <span>Not a medical device. Research and education only.</span>
+  <span>Dune Rise (<a href="/static/License.txt">SIL OFL 1.1</a>), Roboto (<a href="/static/Roboto-LICENSE.txt">Apache 2.0</a>). <a href="/static/timeline-LICENSES.txt">Third-party notices</a></span>
+</footer>
+<script src="/static/timeline.js"></script>
+</body>
+</html>

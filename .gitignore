@@ -5,6 +5,7 @@ build-*/
 __pycache__/
 *.pyc
 .venv/
+node_modules/
 /out/
 *.log
 .env

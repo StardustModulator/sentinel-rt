@@ -1,6 +1,7 @@
 /* Sentinel-RT dashboard. Colour, type and space come from ../design/tokens.css
  * (roles only, never ramp steps); this file adds layout and the state mapping.
- * Instrument Serif: display and headings. Geist: UI text. Geist Mono: numbers.
+ * ../design/cobalt.css, loaded last, sets the Cobalt colours and the
+ * typefaces: Dune Rise for display text, Roboto for everything dense.
  *
  * Sizes are rem (16 px root) on an 8 px grid; the smallest text is 13 px
  * (--fs-min) so a 1080p capture stays readable. Kiosk mode (?kiosk=1) scales
@@ -107,6 +108,9 @@ html[data-mode="replay"] .replay-flag {
 .rf-sub { font-family: var(--font-mono); font-size: var(--fs-min); color: var(--color-text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
 html[data-mode="replay"] .replay-flag { min-width: 0; flex-shrink: 1; }
 html[data-mode="replay"] .link { display: none; }
+/* the fault timeline covers a recording, so its link exists in replay only */
+.tl-link { display: none; text-decoration: none; white-space: nowrap; }
+html[data-mode="replay"] .tl-link { display: inline-block; }
 
 /* ---- evidence strip ---- */
 .evidence {
