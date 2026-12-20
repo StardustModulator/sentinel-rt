@@ -158,6 +158,12 @@ python3 host/viz/viz.py --replay-list FILE               # scenario/step/fault m
   so it shows before any script runs, and replay mode opens no UDP port, so recorded and
   live data can't mix. The sample in `host/viz/samples/` is a real Linux-host run of all
   11 scenarios (strict profile, 11/11 PASS); it is not QNX data.
+- **Fault timeline** (`/timeline`, replay only): every injected fault in the recording, the
+  transition that followed, its cause and its reaction latency, per scenario. It is read-only.
+  Gaps of more than 1 s without a state sample are shown as *stale*, and a state or cause that
+  was not recorded as *unknown*. Rendered with [OpenUI](https://github.com/thesysdev/openui)
+  from a fixed template (no model, no network). The bundle is committed; to rebuild it, run
+  `npm ci && npm test && npm run build` in `host/viz/ui/` (Node 20.11 or later).
 - **`?kiosk=1`** is the recording layout: no theme button, footer or hover tips, no
   cursor, and the type scales with the window, so 1280x720 is the 1920x1080 composition.
   `?theme=light` switches theme. Motion (state flash, caption and fault entrances) is off

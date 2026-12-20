@@ -10,6 +10,11 @@ The page lives in static/ (index.html, app.css, app.js); the design tokens
 and the self-hosted fonts in design/ (see design/NOTICE.md). Nothing is
 loaded from a CDN; only files under those two directories are served.
 
+In replay mode /timeline shows the recording's faults and state transitions,
+including where telemetry was stale or the state unknown (fault_report()).
+That page is read-only and rendered with OpenUI; its source is in ui/, its
+committed bundle is static/timeline.js (`npm ci && npm run build` in ui/).
+
     python3 host/viz/viz.py [--udp-port 47000] [--http-port 8080] [--bind 127.0.0.1]
                             [--record FILE.jsonl]
     python3 host/viz/viz.py --demo-replay host/viz/samples/host-scenarios.jsonl.gz
@@ -388,6 +393,191 @@ def recording_marks(lines):
     return out
 
 
+STATES = ("RUN", "DEGRADED", "HOLD", "SAFE_STOP", "ESTOP")
+MATCH_TOL_S = 0.05      # event detection time vs the state samples around the change
+
+
+def _txt(v, n=80):
+    return v[:n] if isinstance(v, str) and v else None
+
+
+def _state_name(v):
+    return v if isinstance(v, str) and v in STATES else "UNKNOWN"
+
+
+def fault_report(lines, name="", skipped=0):
+    """The whole recording as a fault timeline (/api/fault-timeline, shown by
+    /timeline). Read-only: computed once from load_recording()'s lines.
+
+    Only what was recorded is reported, and what is missing is said:
+      transition  an event line from the supervisor (cause, value, ack latency)
+      inferred    the sampled state changed but no event line explains it
+      stale       no state sample for more than STALE_S: the state is not known
+      unknown     a state sample with a missing or unrecognised state name
+      restart     the sentinel's clock or sequence number went back
+    Times are seconds from the first line; an event is placed at its detection
+    time, although its line is sent only once its command's outcome is known."""
+    samples, events, marks = [], [], []
+    plat = prof = last_seq = None
+    off, t_prev, epoch, restart = 0.0, None, 0, False
+    lost = other = 0
+    for _, raw in lines:
+        msg = _clean(json.loads(raw.decode("utf-8", "replace")))
+        raw_t = _num(msg.get("t"))
+        if t_prev is None:
+            off, t_prev = -raw_t, 0.0
+        t = raw_t + off
+        if t < t_prev - 1.0:                    # clock went back: a new sentinel
+            off, t = t_prev - raw_t, t_prev
+            last_seq, restart, epoch = None, True, epoch + 1
+        t = max(0.0, t)
+        t_prev = max(t_prev, t)
+        kind = msg.get("type")
+        if kind == "state":
+            seq = msg.get("seq")
+            seq = seq if isinstance(seq, int) and not isinstance(seq, bool) else None
+            if samples and not restart and (t < samples[-1]["t"] or
+                                            (t == samples[-1]["t"] and seq == last_seq)):
+                continue                        # reordered or repeated datagram
+            if seq is not None:
+                if last_seq is not None and seq <= last_seq:
+                    restart, epoch = True, epoch + 1
+                elif last_seq is not None:
+                    lost += seq - last_seq - 1
+                last_seq = seq
+            samples.append({"t": t, "state": _state_name(msg.get("state")),
+                            "raw": _txt(msg.get("state"), 40), "restart": restart and bool(samples)})
+            restart = False
+            if isinstance(msg.get("platform"), dict):
+                plat = msg["platform"]
+            if isinstance(msg.get("profile"), dict):
+                prof = msg["profile"]
+        elif kind == "event":
+            lat = _num(msg.get("latency_us"))
+            ack = _txt(msg.get("ack_state"), 20)
+            if ack is None and isinstance(msg.get("ack"), bool):
+                ack = "ok" if msg["ack"] else None
+            events.append({
+                "t": t, "kind": "transition", "id": msg.get("id"), "epoch": epoch,
+                "from": _state_name(msg.get("from")), "to": _state_name(msg.get("to")),
+                "cause": _txt(msg.get("cause")), "value": _num(msg.get("value")),
+                "unit": _txt(msg.get("unit"), 12), "ack": ack,
+                "latency_us": lat if lat is not None and lat >= 0 else None,
+                "bound_us": _num((prof or {}).get("ack_bound_us")) or None})
+        elif kind == "mark":
+            marks.append({"t": t, "kind": str(msg.get("kind", "note")),
+                          "text": str(msg.get("text") or "")[:300]})
+        else:
+            other += 1
+    duration = t_prev or 0.0
+
+    # state over time, gaps included
+    segs, rows = [], []
+
+    def seg(a, b, state):
+        if b <= a:
+            return
+        if segs and segs[-1]["state"] == state and segs[-1]["t1"] == a:
+            segs[-1]["t1"] = b
+        else:
+            segs.append({"t0": a, "t1": b, "state": state})
+
+    def stale(a, b, state):
+        seg(a, b, "STALE")
+        rows.append({"t": a, "kind": "stale", "from": state, "gap_s": b - a})
+
+    if not samples:
+        seg(0.0, duration, "UNKNOWN")
+    for i, s in enumerate(samples):
+        p = samples[i - 1] if i else None
+        if p is None:
+            seg(0.0, s["t"], "UNKNOWN")
+        elif s["restart"]:
+            seg(p["t"], s["t"], "UNKNOWN")
+            rows.append({"t": s["t"], "kind": "restart", "from": p["state"], "to": s["state"]})
+        elif s["t"] - p["t"] > STALE_S:
+            stale(p["t"], s["t"], p["state"])
+        else:
+            seg(p["t"], s["t"], p["state"])
+        if s["state"] == "UNKNOWN" and (p is None or p["state"] != "UNKNOWN" or p["raw"] != s["raw"]):
+            rows.append({"t": s["t"], "kind": "unknown", "raw": s["raw"]})
+        elif p is not None and not s["restart"] and s["state"] != p["state"] and not any(
+                e["to"] == s["state"] and p["t"] - MATCH_TOL_S <= e["t"] <= s["t"] + MATCH_TOL_S
+                for e in events):
+            rows.append({"t": s["t"], "kind": "inferred", "from": p["state"], "to": s["state"]})
+    if samples:
+        z = samples[-1]
+        if duration - z["t"] > STALE_S:
+            stale(z["t"], duration, z["state"])
+        else:
+            seg(z["t"], duration, z["state"])
+
+    # scenarios: [start mark, end mark or next start); everything else is outside
+    marks.sort(key=lambda m: m["t"])
+    cases, cur = [], None
+    scripted = any(m["kind"] == "scenario" for m in marks)
+    for m in marks:
+        if m["kind"] != "scenario":
+            continue
+        if cur is not None:
+            cur["t1"] = m["t"]
+        cur = None
+        if m["text"]:
+            cur = {"title": m["text"], "t0": m["t"], "t1": duration, "scenario": True, "rows": []}
+            cases.append(cur)
+    rest = {"title": "Outside scenarios" if scripted else "Whole recording",
+            "t0": 0.0, "t1": duration, "scenario": False, "rows": []}
+
+    def case_at(t):
+        for c in cases:
+            if c["t0"] <= t < c["t1"] or (t == c["t1"] == duration):
+                return c
+        return rest
+
+    events.sort(key=lambda e: e["t"])           # stable: the file order breaks ties
+    faults = [m for m in marks if m["kind"] == "fault"]
+    for i, m in enumerate(faults):
+        case = case_at(m["t"])
+        row = {"t": m["t"], "text": m["text"],
+               # as on the dashboard: the runner's own kills between scenarios are not faults
+               "kind": "fault" if case["scenario"] or not scripted else "housekeeping"}
+        if row["kind"] == "fault":
+            end = min([case["t1"]] + [n["t"] for n in faults[i + 1:i + 2]])
+            nxt = next((e for e in events if m["t"] <= e["t"] <= end), None)
+            upto = nxt["t"] if nxt else end
+            # An inferred change may predate the first logged event. Never
+            # present that later event as a measured reaction in this case.
+            uncertain = any(r["kind"] in ("inferred", "restart") and m["t"] <= r["t"] <= upto
+                            for r in rows)
+            if uncertain:
+                nxt = None
+            row["next"] = nxt and {"to": nxt["to"], "cause": nxt["cause"],
+                                   "after_ms": (nxt["t"] - m["t"]) * 1e3}
+            row["gap"] = uncertain or any(g["state"] in ("STALE", "UNKNOWN") and g["t0"] < upto and g["t1"] > m["t"]
+                             for g in segs)
+        rows.append(row)
+    rows += events
+    order = {"fault": 0, "housekeeping": 0}
+    rows.sort(key=lambda r: (r["t"], order.get(r["kind"], 1)))
+    for r in rows:
+        case_at(r["t"])["rows"].append(r)
+
+    ids = collections.defaultdict(set)
+    for e in events:
+        if isinstance(e["id"], int) and not isinstance(e["id"], bool):
+            ids[e.pop("epoch")].add(e["id"])
+    n = collections.Counter(r["kind"] for r in rows)
+    return {
+        "available": True, "file": name, "duration_s": duration, "stale_after_s": STALE_S,
+        "platform": plat, "profile": prof, "segments": segs,
+        "cases": cases + ([rest] if rest["rows"] or not cases else []),
+        "counts": {"faults": n["fault"], "transitions": n["transition"], "inferred": n["inferred"],
+                   "stale": n["stale"], "unknown": n["unknown"], "restarts": n["restart"],
+                   "state_samples": len(samples), "lost_samples": lost,
+                   "missing_events": sum(max(s) - min(s) + 1 - len(s) for s in ids.values()),
+                   "unread_lines": skipped + other}}
+
+
 class Replay(threading.Thread):
     """Feeds a recording into a Telemetry at its recorded pace (times speed).
     at: stop at this many seconds into the recording and hold that frame
@@ -465,7 +655,10 @@ class VizServer(ThreadingHTTPServer):
     daemon_threads = True
     allow_reuse_address = True
 
-    def __init__(self, addr, telemetry, udp_port=None, replay=False):
+    def __init__(self, addr, telemetry, udp_port=None, replay=False, report=None):
+        # the fault timeline covers a recording; live there is none, and the page says so
+        self.report = json.dumps(report or {"available": False}, separators=(",", ":"),
+                                 allow_nan=False).encode()
         self.telemetry = telemetry
         self.udp_port = udp_port
         self.replay = replay
@@ -493,6 +686,8 @@ def resolve_asset(path):
     with a known extension; no dot-files, no escaping via .. or symlinks."""
     if path in ("/", "/index.html"):
         return os.path.join(STATIC_DIR, "index.html")
+    if path == "/timeline":
+        return os.path.join(STATIC_DIR, "timeline.html")
     for prefix, root in (("/static/", STATIC_DIR), ("/design/", DESIGN_DIR)):
         if not path.startswith(prefix):
             continue
@@ -539,6 +734,9 @@ class Handler(BaseHTTPRequestHandler):
                 body = json.dumps(snap, separators=(",", ":"), allow_nan=False).encode()
                 self._send(200, body, "application/json", {"Cache-Control": "no-store"})
                 return
+            if path == "/api/fault-timeline":
+                self._send(200, self.server.report, "application/json", {"Cache-Control": "no-store"})
+                return
             if path == "/favicon.ico":
                 self._send(204, b"", "image/x-icon")
                 return
@@ -548,9 +746,9 @@ class Handler(BaseHTTPRequestHandler):
                 return
             with open(full, "rb") as f:
                 body = f.read()
-            if full == os.path.join(STATIC_DIR, "index.html"):
-                body = render_page(body.decode("utf-8"), self.server.replay,
-                                   _flag(url.query, "kiosk")).encode("utf-8")
+            if full.endswith(".html"):          # kiosk is the dashboard's recording layout only
+                kiosk = full.endswith("index.html") and _flag(url.query, "kiosk")
+                body = render_page(body.decode("utf-8"), self.server.replay, kiosk).encode("utf-8")
             ext = os.path.splitext(full)[1].lower()
             cache = "max-age=86400" if ext == ".woff2" else "no-cache"
             self._send(200, body, MIME[ext], {"Cache-Control": cache})
@@ -575,7 +773,8 @@ def start_replay(bind, http_port, path, speed=1.0, at=None, loop=True):
     """Replay mode: no UDP socket at all, the recording is the only source."""
     telemetry = Telemetry()
     replay = Replay(telemetry, path, speed, at, loop)
-    httpd = VizServer((bind, http_port), telemetry, None, replay=True)
+    httpd = VizServer((bind, http_port), telemetry, None, replay=True,
+                      report=fault_report(replay.lines, replay.name_, replay.bad))
     replay.start()
     return telemetry, replay, httpd
 
@@ -724,6 +923,14 @@ def _selftest_replay():
                     page = r.read().decode()
                 assert 'data-mode="replay"' in page and "Simulated replay" in page, q
                 assert ('data-kiosk="1"' in page) is ("kiosk" in q)
+            with urllib.request.urlopen(base + "/timeline", timeout=2) as r:
+                page = r.read().decode()
+            assert 'data-mode="replay"' in page and "Simulated replay" in page
+            with urllib.request.urlopen(base + "/api/fault-timeline", timeout=2) as r:
+                rep = json.loads(r.read().decode())
+            # the whole file, not just the part before --replay-at
+            assert rep["available"] and rep["file"] == "rec.jsonl.gz", rep
+            assert rep["counts"]["restarts"] == 1 and rep["counts"]["unread_lines"] == 1, rep["counts"]
         finally:
             replay.stop()
             httpd.shutdown()
@@ -743,6 +950,42 @@ def _selftest_replay():
         for name in os.listdir(tmp):
             os.unlink(os.path.join(tmp, name))
         os.rmdir(tmp)
+
+
+def _selftest_report():
+    """The fault timeline says what was recorded, and what was not."""
+    def st(t, seq, name):
+        return {"type": "state", "t": 100 + t, "seq": seq, "state": name}
+
+    def ev(t, i, frm, to):
+        return dict(_sample_event(i, frm, to, "teleop_stale", 900.0, 3.0), t=100 + t)
+
+    def mark(t, kind, text):
+        return {"type": "mark", "id": 1, "t": 100 + t, "kind": kind, "text": text}
+
+    msgs = [st(0, 1, "RUN"), st(0.02, 2, "RUN"), mark(0.03, "scenario", "01-x Test"),
+            mark(0.04, "fault", "stall 300"), st(0.04, 3, "RUN"), st(0.06, 4, "HOLD"),
+            ev(0.045, 1, "RUN", "HOLD"),                    # its line follows the state's
+            st(0.08, 6, "DEGRADED"),                        # seq 5 lost, no event line
+            mark(1.0, "fault", "hog"), st(2.0, 7, "RUN"),   # a gap, then another state
+            st(2.02, 8, "BOGUS"), st(2.04, 9, "RUN"),
+            ev(2.04, 3, "RUN", "HOLD"),                     # event 2 is missing
+            st(2.06, 1, "HOLD")]                            # sequence restarts
+    rep = fault_report([(0, json.dumps(m).encode()) for m in msgs], "x.jsonl")
+    assert [s["state"] for s in rep["segments"]] == ["RUN", "HOLD", "STALE", "RUN", "UNKNOWN"], rep["segments"]
+    assert rep["counts"] == {"faults": 2, "transitions": 2, "inferred": 3, "stale": 1, "unknown": 1,
+                             "restarts": 1, "state_samples": 9, "lost_samples": 1,
+                             "missing_events": 1, "unread_lines": 0}, rep["counts"]
+    rows = [r for c in rep["cases"] for r in c["rows"]]
+    f1, f2 = [r for r in rows if r["kind"] == "fault"]
+    assert f1["next"]["to"] == "HOLD" and abs(f1["next"]["after_ms"] - 5) < 1e-3 and not f1["gap"], f1
+    assert f2["gap"] is True, "a reaction after a telemetry gap must be flagged"
+    assert f2["next"] is None, "an inferred change precedes the later logged event"
+    assert next(r for r in rows if r["kind"] == "unknown")["raw"] == "BOGUS"
+    only = fault_report([(0, json.dumps(mark(0, "fault", "kill")).encode()),
+                         (2, json.dumps(mark(2, "note", "end")).encode())])
+    assert [s["state"] for s in only["segments"]] == ["UNKNOWN"], "no state sample: unknown, not RUN"
+    assert only["cases"][0]["rows"][0]["next"] is None
 
 
 SAMPLE_DIR = os.path.join(HERE, "samples")
@@ -765,6 +1008,11 @@ def _selftest_sample():
     assert plat["ipc"] == "linux-shim" and plat["os"] == "Linux", plat   # recorded on the host
     assert snap["state"]["profile"]["name"] == "strict"
     assert snap["latency"]["n"] > 30 and snap["latency"]["over"] == 0, snap["latency"]
+    rep = fault_report(recs)
+    assert rep["counts"]["transitions"] == snap["counters"]["event_msgs"], rep["counts"]
+    assert len([c for c in rep["cases"] if c["scenario"]]) >= 11 and rep["counts"]["faults"] > 0
+    spans = rep["segments"]
+    assert all(a["t1"] == b["t0"] for a, b in zip(spans, spans[1:])), "segments must cover the run"
 
 
 def selftest():
@@ -843,6 +1091,21 @@ def selftest():
         # the platform shown is the one in the telemetry: the script never names QNX itself
         assert b"platformInfo(st ? st.platform" in js and b'"QNX 8' not in js
 
+        # fault timeline: no recording in live mode, its page and bundle are local
+        assert json.loads(get("/api/fault-timeline")[2].decode()) == {"available": False}
+        page = get("/timeline")[2].decode()
+        assert 'data-mode="live"' in page and "connect-src 'self'" in page
+        assert "http://" not in page and "https://" not in page
+        for path in ("/static/timeline.js", "/static/timeline.css", "/static/timeline-LICENSES.txt"):
+            assert get(path)[0] == 200, path
+        assert b"@openuidev/react-lang 1.3.1" in get("/static/timeline-LICENSES.txt")[2]
+
+        # Dune Rise and the Cobalt roles, with the font's licence
+        assert get("/static/Dune_Rise.woff2")[2][:4] == b"wOF2"
+        assert b"SIL OPEN FONT LICENSE" in get("/static/License.txt")[2]
+        cobalt = get("/design/cobalt.css")[2]
+        assert b"/static/Dune_Rise.woff2" in cobalt and b"oklch(0.58 0.190 264)" in cobalt
+
         # design tokens and every self-hosted font the stylesheet references
         code, ctype, tokens = get("/design/tokens.css")
         assert code == 200 and ctype.startswith("text/css")
@@ -883,6 +1146,7 @@ def selftest():
     assert not th.is_alive() and not udp.is_alive(), "threads still running"
     _selftest_store()
     _selftest_replay()
+    _selftest_report()
     _selftest_sample()
     assert time.monotonic() - t0 < 8.0, "selftest too slow"
     print("viz selftest: OK")

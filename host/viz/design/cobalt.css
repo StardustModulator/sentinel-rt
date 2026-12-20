@@ -1,0 +1,114 @@
+/* Sentinel-RT's identity, loaded last: Dune Rise for all text and the Cobalt
+ * family for every colour role, charts included. tokens.css stays a verbatim
+ * copy; this file only re-points its roles.
+ *
+ * One secondary accent, Ember, with one meaning: the arm is stopped (HOLD,
+ * SAFE_STOP, ESTOP) or a bound was missed. Cobalt means it may move. States
+ * always carry a word as well, and ESTOP a hatch.
+ *
+ * Steps 100/500/900 are the palette's printed OKLCH stops, hex first as the
+ * fallback; the other steps are its sampled hex scale.
+ *
+ * Geist Mono stays behind Dune Rise for glyphs it lacks (units, arrows), so
+ * none of them disappears. */
+@font-face {
+  font-family: "Dune Rise";
+  src: url("/static/Dune_Rise.woff2") format("woff2");
+  font-weight: normal;
+  font-style: normal;
+  font-display: swap;
+}
+
+:root {
+  --cobalt-100: #D8EDFF; --cobalt-200: #B7D2FF; --cobalt-300: #90B8FE; --cobalt-400: #6094FA;
+  --cobalt-500: #3E71E9; --cobalt-600: #2A52C1; --cobalt-700: #213A96; --cobalt-800: #16276D;
+  --cobalt-900: #0E184B;
+  --ember-200: #FFC0B1; --ember-400: #EA6E4C; --ember-600: #9F3400; --ember-700: #762700;
+  --ember-900: #400600;
+
+  --font-ui: "Dune Rise", "Geist Mono", "Geist Mono Fallback", sans-serif;
+  --font-display: var(--font-ui);
+  --font-sans: var(--font-ui);
+  --font-mono: var(--font-ui);
+  /* a wide face with a single cut: no tight or loose tracking, smaller display sizes */
+  --tracking-display: 0;
+  --tracking-heading: 0;
+  --tracking-label: 0;
+  --fs-h1: 1.625rem;
+  --fs-h3: 1.125rem;
+  --fs-h4: 1.0625rem;
+  --fs-body: 1rem;
+  --fs-ui: 1rem;
+  --fs-hero: 2.5rem;
+  --fs-num: 1.25rem;
+
+  /* light, and print */
+  --color-bg: #FFFFFF;
+  --color-surface: #F1F7FF;
+  --color-surface-raised: #FFFFFF;
+  --color-text: var(--cobalt-900);
+  --color-text-muted: var(--cobalt-800);
+  --color-text-subtle: var(--cobalt-700);
+  --color-border: var(--cobalt-200);
+  --color-border-strong: var(--cobalt-600);
+  --color-accent: var(--cobalt-600);
+  --color-on-accent: #FFFFFF;
+  --color-link: var(--cobalt-700);
+  --color-focus: var(--cobalt-600);
+  --color-success: var(--cobalt-600);      /* RUN */
+  --color-warning: var(--cobalt-800);      /* DEGRADED */
+  --color-distinction: var(--ember-700);   /* HOLD */
+  --color-danger: var(--ember-600);        /* SAFE_STOP, ESTOP */
+  --fault: var(--ember-900);
+}
+@supports (color: oklch(0 0 0)) {
+  :root {
+    --cobalt-100: oklch(0.94 0.048 259);
+    --cobalt-500: oklch(0.58 0.190 264);
+    --cobalt-900: oklch(0.24 0.095 269);
+    --ember-900: oklch(0.24 0.095 44);
+  }
+}
+@media not print {
+  [data-md-color-scheme="slate"] {
+    --color-bg: #090E2C;
+    --color-surface: #0D153D;
+    --color-surface-raised: #131E55;
+    --color-text: var(--cobalt-100);
+    --color-text-muted: var(--cobalt-200);
+    --color-text-subtle: var(--cobalt-300);
+    --color-border: var(--cobalt-700);
+    --color-border-strong: var(--cobalt-400);
+    --color-accent: var(--cobalt-400);
+    --color-on-accent: #090E2C;
+    --color-link: var(--cobalt-300);
+    --color-focus: var(--cobalt-200);
+    --color-success: var(--cobalt-400);
+    --color-warning: var(--cobalt-200);
+    --color-distinction: var(--ember-200);
+    --color-danger: var(--ember-400);
+    --fault: var(--cobalt-100);
+  }
+}
+
+html, body, body *, body *::before, body *::after { font-family: var(--font-ui) !important; font-synthesis: none; }
+
+/* the only gradient: the header rule */
+.top { border-bottom: 4px solid var(--cobalt-500); border-image: linear-gradient(90deg, var(--cobalt-700), var(--cobalt-500), var(--cobalt-300)) 1; }
+.foot a, .top a { color: var(--color-link); }
+a:focus-visible, select:focus-visible, button:focus-visible { outline: 3px solid var(--color-focus); outline-offset: 2px; }
+
+/* room for the wider face on the dashboard: wrap instead of cutting text off */
+.g-top, .kv dt, .kv dd { white-space: normal; }
+.g-top { flex-wrap: wrap; }
+.g-name, .facts dd, .verdict, .narr-title { white-space: normal; overflow-wrap: anywhere; }
+.ladder { flex-wrap: wrap; }
+.ladder span { flex: 1 1 auto; padding-inline: 0.25rem; }
+.lat-body { grid-template-columns: 12rem minmax(0, 1fr); }
+@media (max-width: 700px) {
+  html:not([data-kiosk="1"]) .lat-body { grid-template-columns: minmax(0, 1fr); }
+  html:not([data-kiosk="1"]) .ev-plat { flex-wrap: wrap; white-space: normal; }
+  html:not([data-kiosk="1"]) .rf-sub { white-space: normal; overflow-wrap: anywhere; }
+  html:not([data-kiosk="1"]) .foot { flex-direction: column; gap: 0.5rem; }
+  html:not([data-kiosk="1"]) :is(.top, .evidence, .narr, .grid, .foot) { padding-inline: 1rem; }
+}

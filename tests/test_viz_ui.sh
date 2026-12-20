@@ -23,7 +23,7 @@ trap 'stop_viz; rm -rf "$TMP"' EXIT
 FAILS=0
 CHECKS=0
 
-dom() { # dom RECORDING OFFSET QUERY -> $TMP/dom.html
+dom() { # dom RECORDING OFFSET QUERY [PAGE] -> $TMP/dom.html
     python3 host/viz/viz.py --demo-replay "$1" --replay-at "$2" --http-port "$PORT" >"$TMP/viz.log" 2>&1 &
     VIZ_PID=$!
     for _ in $(seq 50); do
@@ -32,7 +32,7 @@ dom() { # dom RECORDING OFFSET QUERY -> $TMP/dom.html
     done
     if ! kill -0 "$VIZ_PID" 2>/dev/null; then echo "test_viz_ui: dashboard did not start"; cat "$TMP/viz.log"; exit 1; fi
     timeout 60 "$CHROME" --headless=new --no-sandbox --disable-gpu --window-size=1920,1080 \
-        --virtual-time-budget=3000 --dump-dom "http://127.0.0.1:$PORT/?$3" >"$TMP/dom.html" 2>/dev/null
+        --virtual-time-budget=3000 --dump-dom "http://127.0.0.1:$PORT/${4:-}?$3" >"$TMP/dom.html" 2>/dev/null
     stop_viz
 }
 has() { # has DESCRIPTION REGEX
@@ -107,6 +107,27 @@ has "between scenarios" 'id="narr-id"[^>]*>between scenarios<'
 has "fault box hidden" 'id="narr-fault"[^>]*hidden'
 has "teardown listed as housekeeping" 'faultinj \(no scenario\)'
 hasnt "teardown not called a fault" 'fault injected</td><td colspan="3">kill sentinel'
+
+# 4) the fault timeline, drawn by the OpenUI bundle from the whole recording
+dom host/viz/samples/host-scenarios-strict.jsonl.gz 35.3 "" timeline
+has "timeline is marked as a replay" '<html[^>]*data-mode="replay"'
+has "timeline state lane" 'class="ft-seg" data-state="HOLD"'
+has "timeline fault rows" 'data-kind="fault"'
+has "timeline cause from the event" 'teleop link silent \(teleop_stale\)'
+has "timeline platform from telemetry" 'Linux host shim, not QNX'
+hasnt "timeline drawn without errors" 'ft-alert'
+
+# 5) a telemetry gap is shown as stale, and its lost event as unknown
+python3 - "$TMP/gap.jsonl" <<'EOF'
+import json, sys
+with open(sys.argv[1], "w") as f:
+    for seq, t, state in ((1, 1.0, "RUN"), (2, 1.02, "RUN"), (3, 4.02, "HOLD"), (4, 4.04, "HOLD")):
+        f.write(json.dumps({"type": "state", "seq": seq, "t": t, "state": state}) + "\n")
+EOF
+dom "$TMP/gap.jsonl" 0 "" timeline
+has "stale span in the lane" 'class="ft-seg" data-state="STALE"'
+has "stale row" 'No telemetry for 3\.00 s'
+has "unknown cause" 'Unknown: the sampled state changed'
 
 if [ "$FAILS" = 0 ]; then echo "test_viz_ui: $CHECKS checks, 0 failures"; exit 0; fi
 echo "test_viz_ui: $CHECKS checks, $FAILS failures"
